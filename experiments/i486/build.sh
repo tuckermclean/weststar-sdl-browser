@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
+cd "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 mkdir -p out/gfx
 exec > >(tee out/build.log) 2>&1
 CROSS=${CROSS_COMPILE:-i486-linux-musl-}
