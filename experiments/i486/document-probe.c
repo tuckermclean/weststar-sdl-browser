@@ -42,6 +42,7 @@ static void check_width(const ns_style *style,double width) {
     const ns_css_value *v=style->values[NS_CSS_WIDTH];
     CHECK(v && v->kind==NS_CSS_V_LENGTH);
     CHECK(v->u.length.unit==NS_CSS_UNIT_PX);
+    fprintf(stderr,"width: expected %.2f, actual %.2f\n",width,v->u.length.v);
     CHECK(fabs(v->u.length.v-width)<0.01);
 }
 static void cascade_test(ns_node *doc) {
@@ -50,22 +51,26 @@ static void cascade_test(ns_node *doc) {
        "#first { color: #00ff00; }"
        "@media (min-width: 500px) { #first { width: 120px; } }"
        "#first + p { width: 90px; }";
-    ns_css_stylesheet *sheet=ns_css_stylesheet_parse(css,-1); CHECK(sheet);
+    /* Weststar evaluates @media during parsing. Use its actual engine cache,
+     * which records media predicates and invalidates on viewport changes. */
+    ns_css_set_viewport(640,480);
+    ns_css_stylesheet *sheet=ns_css_merged_styles_cached(css,-1,NULL); CHECK(sheet);
     const ns_css_stylesheet *sheets[]={sheet};
     ns_node *first=ns_node_find_by_id(doc,"first");
     ns_node *second=ns_node_find_by_id(doc,"second");
-    ns_css_set_viewport(640,480);
     GHashTable *styles=ns_css_compute_scoped(doc,sheets,NULL,1); CHECK(styles);
     ns_style *a=g_hash_table_lookup(styles,first),*b=g_hash_table_lookup(styles,second);
     check_color(a,255,0,0); check_color(b,255,0,0);
     check_width(a,120); check_width(b,90);
     g_hash_table_destroy(styles);
     ns_css_set_viewport(320,480);
+    sheet=ns_css_merged_styles_cached(css,-1,NULL); CHECK(sheet);
+    sheets[0]=sheet;
     styles=ns_css_compute_scoped(doc,sheets,NULL,1); CHECK(styles);
     a=g_hash_table_lookup(styles,first); b=g_hash_table_lookup(styles,second);
     check_color(a,255,0,0); check_width(a,80); check_width(b,90);
     g_hash_table_destroy(styles);
-    ns_css_stylesheet_free(sheet);
+    ns_css_stylesheet_cache_drop();
     puts("PASS W03 actual Weststar cascade: specificity, important, child/sibling, media");
 }
 #endif
