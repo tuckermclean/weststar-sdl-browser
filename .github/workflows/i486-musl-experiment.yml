@@ -25,6 +25,12 @@ jobs:
       - name: Audit and run i486 probes
         run: |
           set -euxo pipefail
+          # Regression: libc fclose is not a Fontconfig symbol.
+          forbidden='[[:space:]](hb_|FT_|Fc[A-Z]|fribidi_|SDL_|JS_|cairo_|pango_|gtk_|wasm_runtime_)'
+          if printf '%s\n' '080526b0 T fclose' | grep -E "$forbidden"; then exit 1; fi
+          for symbol in FcInit hb_shape FT_Init_FreeType fribidi_log2vis SDL_Init JS_NewRuntime; do
+            printf '08000000 T %s\n' "$symbol" | grep -E "$forbidden"
+          done
           for n in gfx html combined; do
             f=out/$n.bin
             readelf -h "$f" | grep -E 'Class:.*ELF32'
@@ -33,7 +39,7 @@ jobs:
             readelf -d "$f" > out/$n.dynamic
             if grep -q INTERP out/$n.segments || grep -q NEEDED out/$n.dynamic; then exit 1; fi
             nm out/$n.unstripped > out/$n.symbols
-            if grep -Ei ' (hb_|FT_|Fc[A-Z]|fribidi_|SDL_|JS_|cairo_|pango_|gtk_|wasm_runtime_)' out/$n.symbols; then exit 1; fi
+            if grep -E "$forbidden" out/$n.symbols; then exit 1; fi
             if grep -Ei 'lib(harfbuzz|freetype|fontconfig|fribidi|SDL|quickjs|cairo|pango|gtk|wamr|glib)' out/$n.map; then exit 1; fi
             size=$(stat -c %s "$f")
             echo "$n bytes=$size"
