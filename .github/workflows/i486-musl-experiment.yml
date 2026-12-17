@@ -1,0 +1,46 @@
+name: i486-musl probes
+on:
+  push:
+    branches: ['experiment/i486-musl']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - name: Cross compile isolated subsystems
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/build.sh
+      - name: Audit and run i486 probes
+        run: |
+          set -euxo pipefail
+          for n in gfx html combined; do
+            f=out/$n.bin
+            readelf -h "$f" | grep -E 'Class:.*ELF32'
+            readelf -h "$f" | grep -E 'Machine:.*Intel 80386'
+            ! readelf -l "$f" | grep -q INTERP
+            ! readelf -d "$f" | grep -q NEEDED
+            nm out/$n.unstripped > out/$n.symbols
+            if grep -Ei ' (hb_|FT_|Fc[A-Z]|fribidi_|SDL_|JS_|cairo_|pango_|gtk_|wasm_runtime_)' out/$n.symbols; then exit 1; fi
+            if grep -Ei 'lib(harfbuzz|freetype|fontconfig|fribidi|SDL|quickjs|cairo|pango|gtk|wamr|glib)' out/$n.map; then exit 1; fi
+            size=$(stat -c %s "$f")
+            echo "$n bytes=$size"
+            test "$size" -le 2000000
+            timeout 60 qemu-i386 -cpu 486 "$f"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: i486-probe-evidence
+          path: |
+            out/*.bin
+            out/*.map
+            out/*.symbols
+            out/*.log
+            out/*.ppm
+          if-no-files-found: warn
