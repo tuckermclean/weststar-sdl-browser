@@ -28,3 +28,8 @@ justification, ellipsizing, tabs customization, decorations, font features
 and remaining API entry points are W04b work before native layout linkage.
 No original engine code has been changed. Resource/performance testing
 remains outstanding. Carry OFL.TXT and FONT-NOTICE.md with binaries.
+
+
+## W04b / W05 (candidate)
+
+Adds range size/weight/style/spacing/rise/inline shape attributes, per-line metrics, line spacing, basic tabs, alignment/indent, byte-based hit tests, elementary foreground/background and decoration painting. Existing W04a tests remain unchanged; W04b has independent range/shape/spacing fixtures. Fixed-cell LTR only: fallback font ignores family, stretch, shaping features and language; no full bidi, hyphenation, variable fonts, justification or ellipsizing (unsupported operations explicitly rejected where exercised). Attributes and text have bounded diagnostic limits; not yet an untrusted-web-ready implementation. W05 compiles upstream layout.c, paint.c (real text helpers), texture.c, anim.c and selection.c; linker GC may discard unused drawing code. The native layout probe calls ns_layout_build and checks original box geometry for blocks, padding, flex gap and text, using the actual cascade and replacement backend. Offline service boundaries reject media/image/SVG/MathML access. No fake geometry or replacement layout algorithm. W05 does not yet call ns_paint, prove paint closure, or measure target RAM/performance. All original upstream engine sources remain unchanged.

@@ -11,3 +11,6 @@ flags=(-Os -march=i486 -mtune=i486 -mno-mmx -mno-sse -mno-sse2 -mfpmath=387 -ffu
 "$CC" "${flags[@]}" -Wall -Wextra -c experiments/i486/bitmap-text.c -o out/bitmap-text.o
 "$CC" "${flags[@]}" -static -no-pie experiments/i486/bitmap-probe.c out/bitmap-text.o out/libweststar-gfx.a -lm -Wl,--gc-sections,-Map,out/bitmap.map -o out/bitmap.unstripped
 "$STRIP" --strip-all -o out/bitmap.bin out/bitmap.unstripped
+
+"$CC" "${flags[@]}" -static -no-pie experiments/i486/bitmap-ranges-probe.c out/bitmap-text.o out/libweststar-gfx.a -lm -Wl,--gc-sections,-Map,out/bitmap-ranges.map -o out/bitmap-ranges.unstripped
+"$STRIP" --strip-all -o out/bitmap-ranges.bin out/bitmap-ranges.unstripped
