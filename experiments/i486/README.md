@@ -9,3 +9,22 @@ CI uses Stele's pinned Monolith builder, checks ELF32/no interpreter/no DT_NEEDE
 ## W02 / W03
 
 Compile the original Weststar DOM, Lexbor adapter, nscore, CSS syntax, media, calculation, property syntax, cascade and supporting HTML/XML/date code, without patching those sources. W02 checks the real DOM including implied paragraph closure, entity decoding, id lookup, and scripting-disabled noscript parsing. W03 asserts actual computed values for child and adjacent sibling selectors, specificity, !important and media query changes. These local-only probes use a single-threaded POSIX shim for clocks/environment, reject calls into URL or JS-regex services, and advertise no image support. They do not establish font, layout, paint, network, memory, or performance compatibility. New build or link failures must be investigated, not hidden by generic stubs. The 2 MB ceiling is reported for these new diagnostic binaries, not yet used as a failure gate. W01 remains independently gated.
+
+
+## W04a — bitmap text, first increment
+
+A separate backend implements a subset of the real nstext.h public API,
+using Protolith's pinned 8x16 ASCII/Latin-1 glyphs and Weststar gfx.
+No font libraries, no SDL, no JS. Real metrics, explicit lines, fixed-cell
+word/character wrap, UTF-8 byte offsets, context/layout ownership, line
+iteration, regular/bold bitmap data, synthetic italic, scaled glyph paths,
+clipping. Tests check independent golden BDF rows at native size and produce
+a PPM. The test is not a full Pango compatibility test or a layout engine
+integration. Missing glyphs draw a box. Font families currently map to a
+single monospace face. Ink extents are conservative cell bounds. Unsupported
+RTL and input limits abort explicitly in this probe. Mixed-range attributes
+(including embedded inline shapes), line breaking beyond basic LTR,
+justification, ellipsizing, tabs customization, decorations, font features
+and remaining API entry points are W04b work before native layout linkage.
+No original engine code has been changed. Resource/performance testing
+remains outstanding. Carry OFL.TXT and FONT-NOTICE.md with binaries.

@@ -55,6 +55,15 @@ jobs:
           if [ -d out ]; then sudo chown -R "$(id -u):$(id -g)" out; fi
       - name: Audit and execute W02/W03
         run: bash experiments/i486/audit-document.sh
+      - name: Cross compile W04a bitmap text
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/build-bitmap.sh
+      - name: Return bitmap output ownership to runner
+        if: always()
+        run: |
+          if [ -d out ]; then sudo chown -R "$(id -u):$(id -g)" out; fi
+      - name: Audit and execute W04a
+        run: bash experiments/i486/audit-document.sh bitmap
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -68,4 +77,6 @@ jobs:
             out/*.elf
             out/*.segments
             out/*.dynamic
+            experiments/i486/OFL.TXT
+            experiments/i486/FONT-NOTICE.md
           if-no-files-found: warn

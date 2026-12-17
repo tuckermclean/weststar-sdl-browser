@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 forbidden='[[:space:]](hb_|FT_|Fc[A-Z]|fribidi_|SDL_|JS_|cairo_|pango_|gtk_|wasm_runtime_|curl_|sqlite3_)'
 result=0
-for n in dom cascade; do
+if (($# == 0)); then set -- dom cascade; fi
+for n in "$@"; do
  f=out/$n.bin
  bash -euxo pipefail -s -- "$n" "$f" "$forbidden" > "out/$n.audit.log" 2>&1 <<'INNER' || result=1
  n=$1; f=$2; forbidden=$3
