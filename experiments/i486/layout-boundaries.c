@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "image.h"
+#include "net.h"
 #include "svg.h"
 #include "mathml.h"
 #include "font.h"
@@ -35,3 +36,6 @@ ns_video_layer *ns_video_layer_ref(ns_video_layer *l){(void)l;absent("video laye
 void ns_video_layer_set_composited(ns_video_layer *l,gboolean c){(void)l;(void)c;absent("video layer");}
 gboolean ns_spell_available(void){return FALSE;}
 gboolean ns_spell_word_ok(const char *w,gssize n,const char *l){(void)w;(void)n;(void)l;absent("spellcheck");return FALSE;}
+
+/* Data URLs belong to the excluded image/resource pipeline, not layout. */
+gboolean ns_data_url_decode(const char *url,GByteArray *out,guint64 budget,char **type,gboolean *too_large){(void)url;(void)out;(void)budget;(void)type;(void)too_large;absent("data URL decode");return FALSE;}
