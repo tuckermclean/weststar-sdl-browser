@@ -64,7 +64,7 @@ jobs:
           if [ -d out ]; then sudo chown -R "$(id -u):$(id -g)" out; fi
       - name: Audit and execute W04a
         run: bash experiments/i486/audit-document.sh bitmap bitmap-ranges
-      - name: Cross compile W05 native layout and paint helpers
+      - name: Cross compile W05 layout and W06 native painter
         run: |
           docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/build-layout.sh
       - name: Return layout output ownership to runner
@@ -73,6 +73,10 @@ jobs:
           if [ -d out ]; then sudo chown -R "$(id -u):$(id -g)" out; fi
       - name: Audit and execute W05
         run: bash experiments/i486/audit-document.sh layout
+      - name: Audit and execute W06 document renderer
+        run: bash experiments/i486/audit-document.sh render
+      - name: Verify W06 rendered pixels independently
+        run: python3 experiments/i486/verify-document.py out/document.ppm
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -86,6 +90,7 @@ jobs:
             out/*.elf
             out/*.segments
             out/*.dynamic
+            experiments/i486/fixtures/w06.html
             experiments/i486/OFL.TXT
             experiments/i486/FONT-NOTICE.md
           if-no-files-found: warn

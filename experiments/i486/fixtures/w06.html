@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Weststar i486 document paint</title>
+<style>
+html, body { margin: 0; padding: 0; background: #ffffff; color: #000000; font: 16px monospace; line-height: 16px; }
+#panel { width: 200px; height: 32px; padding: 4px; border: 2px solid #123456; background: #dceeff; }
+#flex { display: flex; width: 200px; height: 24px; gap: 10px; }
+#flex div { flex: none; width: 50px; height: 24px; }
+#red { background: #d03030; } #green { background: #208040; }
+#grid { display: grid; width: 200px; height: 24px; grid-template-columns: 40px 60px; column-gap: 8px; }
+#blue { background: #2040c0; } #yellow { background: #e0c020; }
+#table { table-layout: fixed; width: 120px; border-collapse: separate; border-spacing: 0; margin: 0; padding: 0; }
+#table td { width: 60px; height: 20px; padding: 0; border: 0; }
+#cell-a { background: #8030a0; } #cell-b { background: #208080; }
+</style></head>
+<body><div id="panel">A<b>R</b> Weststar 486<br>Offline HTML/CSS</div><div id="flex"><div id="red"></div><div id="green"></div></div><div id="grid"><div id="blue"></div><div id="yellow"></div></div><table id="table"><tbody><tr><td id="cell-a"></td><td id="cell-b"></td></tr></tbody></table></body>
+</html>

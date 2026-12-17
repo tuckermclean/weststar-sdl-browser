@@ -20,3 +20,7 @@ for src in src/layout.c src/paint.c src/texture.c src/anim.c src/selection.c exp
 done
 "$CC" "${flags[@]}" -static -no-pie experiments/i486/layout-probe.c "${objs[@]}" out/bitmap-text.o -Wl,--start-group out/libweststar-document.a "${libs[0]}" out/libweststar-gfx.a -Wl,--end-group -lm -Wl,--gc-sections,-Map,out/layout.map -o out/layout.unstripped
 "$STRIP" --strip-all -o out/layout.bin out/layout.unstripped
+
+# W06 links the same objects, but the ns_paint call retains the real painter.
+"$CC" "${flags[@]}" -static -no-pie experiments/i486/render.c "${objs[@]}" out/bitmap-text.o -Wl,--start-group out/libweststar-document.a "${libs[0]}" out/libweststar-gfx.a -Wl,--end-group -lm -Wl,--gc-sections,-Map,out/render.map -o out/render.unstripped
+"$STRIP" --strip-all -o out/render.bin out/render.unstripped
