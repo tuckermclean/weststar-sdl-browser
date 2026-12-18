@@ -125,3 +125,43 @@ Capture effective config, kernel hash, build log, early serial output and
 boot failures; do not substitute a larger RAM profile. Build the kernel
 with bench/build-lowmem-kernel.sh inside the pinned builder after
 bench/inputs.sh. The new kernel and boot path require CI verification.
+
+
+## W07e — controlled optimization and allocation profiling (candidate)
+
+Keep the W06 baseline and W07 comparison unchanged. Build and run seven
+Weststar variants in the same workflow, same 486/16 MiB kernel and three
+fixtures, with three fresh processes each. Baseline, row-buffered PPM IO,
+layout cache disabled (NS_LAYOUT_CACHE=0), native-size bitmap path, full
+-Os LTO across Lexbor/document/layout/gfx/bitmap units, and combined
+LTO+IO+glyph (cache remains on). Profile is a separate diagnostic binary
+with linker wraps for malloc/calloc/realloc/free; do not compare its speed
+or RSS as an optimized variant. The profile reports phase-boundary guest
+VmRSS/VmHWM/RssAnon/RssFile and cumulative allocation requests and callsites
+per phase. Request bytes are churn, not live heap or exact allocation sizes;
+internal libc calls may bypass linker wrapping, and counters add overhead.
+The symbol table belongs to the precise instrumented executable.
+
+Source inspection: layout.c has a 16 MiB measure cache (retains styles);
+css.c and layout.c each retain up to 16,384 pooled objects; ns_style
+stores an array of property pointers per style; Lexbor owns a backing
+document after conversion because ns_node borrows strings. Both Stele and
+Weststar use 4-byte framebuffer pixels, so the 1.5 MiB RSS difference is
+not explained by pixel format alone. Weststar's current bitmap backend
+constructs polygon paths and uses the general rasterizer for every glyph;
+gfx-context.c drawer_init allocates five scratch buffers sized to clip
+width. The fast path reuses the original drawer/compositor/clip, bypasses
+polygon construction only for native-size upright opaque-solid OVER glyphs
+under integer unit transforms, and falls back for all other cases. No
+upstream files are changed; generated variants live under out/w07e.
+
+All output must match the baseline byte-for-byte on three corpus documents
+and a new edge fixture (clipping, fractional offsets, alpha, mixed text);
+both glyph builds run existing independent bitmap tests and compare the
+golden image to baseline. Guest checksums must also match. All binaries
+are audited for static i486 linkage and banned libraries. Report exact
+sizes, peak guest RSS and median elapsed/user/system time separately.
+Do not auto-promote a variant. The profile phase stats and largest symbol
+lists inform follow-up work (cache/pool lifetimes, parser arena ownership,
+raster scratch reuse, fixed-point scaling). No claims about real-clock
+486 performance, untrusted HTML safety, or correctness beyond the tests.

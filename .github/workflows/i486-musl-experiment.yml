@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,6 +98,15 @@ jobs:
           if [ -d out/bench ]; then test -w out/bench; fi
       - name: W07 full-system guest and shared corpus
         run: bash experiments/i486/bench/run.sh
+      - name: Build W07e controlled optimization variants
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/bench/build-variants.sh
+      - name: Return W07e output ownership
+        if: always()
+        run: |
+          if [ -d out/w07e ]; then sudo chown -R "$(id -u):$(id -g)" out/w07e; fi
+      - name: W07e same-guest optimization comparisons and allocation profile
+        run: bash experiments/i486/bench/run-variants.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -113,6 +122,11 @@ jobs:
             out/*.dynamic
             out/bench/evidence/
             out/bench/root/fixtures/
+            out/w07e/*.bin
+            out/w07e/*.log
+            out/w07e/*.map
+            out/w07e/evidence/
+            out/w07e/root/fixtures/edge.html
             experiments/i486/fixtures/w06.html
             experiments/i486/OFL.TXT
             experiments/i486/FONT-NOTICE.md

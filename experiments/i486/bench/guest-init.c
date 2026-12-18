@@ -17,6 +17,7 @@
 #include <string.h>
 #include <errno.h>
 static volatile sig_atomic_t child_pid;
+static int cache_off;
 static void timed_out(int sig){(void)sig;if(child_pid>0)kill(child_pid,SIGKILL);}
 static long long us(struct timespec t){return (long long)t.tv_sec*1000000+t.tv_nsec/1000;}
 static long long tvus(struct timeval t){return (long long)t.tv_sec*1000000+t.tv_usec;}
@@ -57,6 +58,7 @@ static void run_one(int west,const char *name,int rep){
     pid_t pid=fork();check(pid>=0,"fork");
     if(pid==0){
         setenv("HOME","/tmp",1);setenv("TMPDIR","/tmp",1);setenv("LANG","C",1);
+        if(cache_off)setenv("NS_LAYOUT_CACHE","0",1);
         if(west){char *const args[]={"/weststar",(char*)input,(char*)output,"800","480",NULL};execv(args[0],args);}
         else{char *const args[]={"/stele","--headless","--dump-png",(char*)input,(char*)output,"--viewport-height","480",NULL};execv(args[0],args);}
         perror("exec");_exit(127);
@@ -76,6 +78,7 @@ int main(void){
     check(mount("tmpfs","/tmp","tmpfs",MS_NOSUID|MS_NODEV,"size=3m")==0,"mount tmpfs");
     FILE *f=fopen("/proc/cmdline","r");check(f!=NULL,"cmdline");char cmd[1024];check(fgets(cmd,sizeof cmd,f)!=NULL,"cmdline read");fclose(f);
     int west=strstr(cmd,"bench_engine=weststar")!=NULL;check(west||strstr(cmd,"bench_engine=stele")!=NULL,"engine selection");
+    cache_off=strstr(cmd,"bench_cache=off")!=NULL;
     long total,fr,avail,swap;meminfo(&total,&fr,&avail,&swap);
     printf("BENCH_GUEST engine=%s memtotal_kib=%ld memfree_kib=%ld available_kib=%ld swap_kib=%ld\n",west?"weststar":"stele",total,fr,avail,swap);
     check(swap==0,"swap must be disabled");
