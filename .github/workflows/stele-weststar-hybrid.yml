@@ -1,0 +1,72 @@
+name: H01 Stele shell and Weststar engine
+on:
+  push:
+    branches: ['experiment/stele-weststar']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hybrid:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - name: Install i486 and X11 verification tools
+        run: sudo apt-get update && sudo apt-get install -y qemu-user xvfb xauth xdotool imagemagick python3-pil file
+      - name: Build optimized Weststar worker
+        run: |
+          mkdir -p out/hybrid
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/build-worker.sh 2>&1 | tee out/hybrid/worker-build.log
+      - name: Build Stele-shell i486 binary (pinned Stele crate)
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/build-shell.sh 2>&1 | tee out/hybrid/shell-build.log
+      - name: Return artifact ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" out/hybrid
+      - name: Audit static links and measure total footprint
+        run: |
+          set -euo pipefail
+          cd out/hybrid
+          for f in weststar-worker stele-weststar; do
+            file "$f"
+            readelf -h "$f" | grep 'ELF32'
+            readelf -h "$f" | grep 'Intel 80386'
+            if readelf -l "$f" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$f" | grep -q NEEDED; then exit 1; fi
+          done
+          ! grep -E '[[:space:]](hb_|FT_|Fc[A-Z]|fribidi_|SDL_|JS_|cairo_|pango_|gtk_|wasm_runtime_)' worker.symbols
+          ! grep -Ei 'lib(harfbuzz|freetype|fontconfig|fribidi|SDL|quickjs|cairo|pango|gtk|wamr|glib)' worker.map
+          sha256sum weststar-worker stele-weststar | tee sha256.txt
+          stat -c '%s %n' weststar-worker stele-weststar | tee sizes.txt
+          total=$(stat -c '%s' weststar-worker stele-weststar | awk '{s+=$1} END{print s}')
+          echo "TOTAL_BINARY_BYTES=$total; FLOOR=1474560; EXPERIMENT_NO_SIZE_WAIVER_FOR_RELEASE" | tee -a sizes.txt
+          chmod +x weststar-worker stele-weststar
+      - name: Verify local and HTTP fetch, CSS, scrolling, native hit, actual X11
+        run: |
+          set -o pipefail
+          xvfb-run -a -s '-screen 0 1024x768x24' python3 experiments/i486/hybrid/test.py 2>&1 | tee out/hybrid/test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stele-weststar-h01
+          path: |
+            out/hybrid/weststar-worker
+            out/hybrid/stele-weststar
+            out/hybrid/*.png
+            out/hybrid/*.log
+            out/hybrid/*.txt
+            out/hybrid/*.json
+            out/hybrid/*.map
+          if-no-files-found: warn
