@@ -93,7 +93,9 @@ jobs:
       - name: Return benchmark build evidence ownership
         if: always()
         run: |
-          if [ -d out/bench/evidence ]; then sudo chown -R "$(id -u):$(id -g)" out/bench/evidence; fi
+          if [ -d out/bench ]; then sudo chown -R "$(id -u):$(id -g)" out/bench; fi
+          if [ -f out/bench-input/vmlinuz-lowmem ]; then sudo chown "$(id -u):$(id -g)" out/bench-input/vmlinuz-lowmem; fi
+          if [ -d out/bench ]; then test -w out/bench; fi
       - name: W07 full-system guest and shared corpus
         run: bash experiments/i486/bench/run.sh
       - uses: actions/upload-artifact@v4
