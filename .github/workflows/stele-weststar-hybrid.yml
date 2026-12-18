@@ -1,4 +1,4 @@
-name: H01 Stele shell and Weststar engine
+name: H01/H02 Stele-Weststar integration and i486 memory
 on:
   push:
     branches: ['experiment/stele-weststar']
@@ -8,7 +8,7 @@ permissions:
 jobs:
   hybrid:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
     steps:
@@ -69,4 +69,38 @@ jobs:
             out/hybrid/*.txt
             out/hybrid/*.json
             out/hybrid/*.map
+          if-no-files-found: warn
+
+      - name: Install full-system i486 tools
+        run: sudo apt-get install -y qemu-system-x86 xorriso curl
+      - name: Fetch pinned Linux source
+        run: |
+          mkdir -p out/h02/evidence
+          curl --fail --silent --show-error --location --retry 2 https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.80.tar.xz -o out/h02/linux-6.12.80.tar.xz
+          echo 'e1444aeb771db0f0bd885a03585577d4507b5d6adca3e7c8c522a464458ee014d94df8c63b57857c3696cb644ccaab5f7bdc094755c20bb6e710f2368ab1c42f  out/h02/linux-6.12.80.tar.xz' | sha512sum -c -
+      - name: Build matched framebuffer benchmark entrypoints and guest sampler
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/h02/build.sh 2>&1 | tee out/h02/evidence/bench-build.log
+      - name: Build pinned i486 diagnostic framebuffer kernel
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/h02/kernel.sh 2>&1 | tee out/h02/evidence/kernel.log
+      - name: Restore H02 output ownership
+        if: always()
+        run: |
+          if [ -d out/h02/evidence ]; then sudo chown -R "$(id -u):$(id -g)" out/h02/evidence; fi
+          if [ -d out/h02 ]; then sudo chown "$(id -u):$(id -g)" out/h02; fi
+      - name: H02 compare 32, 16 and 8 MiB native i486 guests
+        run: bash experiments/i486/hybrid/h02/run.sh
+      - name: Publish H02 measurements in job summary
+        if: always()
+        run: |
+          if [ -f out/h02/evidence/summary.md ]; then cat out/h02/evidence/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stele-weststar-h02-measurements
+          path: |
+            out/h02/evidence/
           if-no-files-found: warn
