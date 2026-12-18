@@ -100,6 +100,31 @@ if "rust/glib" in actual:
     needle='#[link(name = "glib-2.0")]'
     assert s.count(needle)==1
     f.write_text(s.replace(needle,'#[link(name = "s01_glib_compat", kind = "static")]'))
+# The upstream repr(C) checks assume 8-byte double alignment. i486 SysV
+# aligns doubles to 4 bytes. Preserve the original checks for other targets,
+# and assert the corresponding native C layout on this target.
+if args.mode=="cascade":
+    abi_checks={
+        "gradient.rs": ("Gradient", [("size_x",48,44),("has_from",88,84),("interp",132,124),("stops",168,156)]),
+        "transform.rs": ("Op", [("m3d",56,52),("a_is_percent",184,180),("a_pct",200,196),("rem",240,236)]),
+    }
+    for name,(ty,fields) in abi_checks.items():
+        f=root/"rust/css/src"/name
+        s=f.read_text()
+        rx=re.compile(r"const _: \(\) = assert!\(\n.*?\n\);",re.S)
+        matches=[m for m in rx.finditer(s) if f"offset_of!({ty}," in m.group()]
+        assert len(matches)==1, name
+        m=matches[0]; old=m.group(); new=old
+        for field,a,b in fields:
+            needle=f"offset_of!({ty}, {field}) == {a}"
+            assert needle in new
+            new=new.replace(needle,f"offset_of!({ty}, {field}) == {b}")
+        if ty=="Op":
+            new=new.replace("size_of::<Op>() == 264","size_of::<Op>() == 260").replace("size_of::<Transform>() == 2120","size_of::<Transform>() == 2084")
+        new=new.replace("assert!(\n","assert!(\n    core::mem::align_of::<f64>() == 4 &&\n",1)
+        s=s[:m.start()]+'#[cfg(not(all(target_arch = "x86", target_pointer_width = "32")))]\n'+old+'\n#[cfg(all(target_arch = "x86", target_pointer_width = "32"))]\n'+new+s[m.end():]
+        f.write_text(s)
+        print("S01_ABI_PATCH",name,new)
 # All package/feature settings and lints remain upstream.
 f=root/"Cargo.toml";s=f.read_text()
 s,n=re.subn(r'(?ms)^members\s*=\s*\[.*?^\]',"members = "+json.dumps(members,indent=4),s,count=1)
