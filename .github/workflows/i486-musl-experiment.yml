@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,6 +77,18 @@ jobs:
         run: bash experiments/i486/audit-document.sh render
       - name: Verify W06 rendered pixels independently
         run: python3 experiments/i486/verify-document.py out/document.ppm
+      - name: Install W07 full-system tools
+        run: sudo apt-get install -y qemu-system-x86 xorriso python3-pil unzip curl
+      - name: Obtain pinned Stele artifact and Monolith kernel
+        env:
+          STELE_BENCH_TOKEN: ${{ secrets.STELE_BENCH_TOKEN || github.token }}
+        run: bash experiments/i486/bench/inputs.sh
+      - name: Cross compile W07 guest init
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/bench/build.sh
+          sudo chown "$(id -u):$(id -g)" out/bench-init
+      - name: W07 full-system guest and shared corpus
+        run: bash experiments/i486/bench/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -90,6 +102,8 @@ jobs:
             out/*.elf
             out/*.segments
             out/*.dynamic
+            out/bench/evidence/
+            out/bench/root/fixtures/
             experiments/i486/fixtures/w06.html
             experiments/i486/OFL.TXT
             experiments/i486/FONT-NOTICE.md

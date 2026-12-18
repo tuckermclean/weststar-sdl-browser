@@ -59,3 +59,47 @@ size against the floppy and 2 MB ceilings without hiding an overage. This
 does not prove target RSS, cycle counts, general CSS conformance or a complete
 browser. W07 remains real guest resource measurements and comparison against
 Stele with identical fixtures.
+
+
+## W07a / W07c — comparative guest harness (candidate)
+
+Pinned baseline: Stele commit b6c7f8bbe3553d831e42b978259e194244d9fa2a,
+run 47954973363, artifact 16121450620 (1492912-byte static binary,
+artifact SHA-256 checked by bench/inputs.sh; expires 2027-03-08).
+Monolith v0.2.0-alpha2 release ISO digest checked before extracting
+/boot/vmlinuz. The guest boots that **released kernel**, with a minimal
+read-only ISO9660 root and static benchmark PID 1, not the complete
+Monolith live distribution. This isolates the browser engines; actual
+full-distro boot and real hardware remain separate tests.
+
+Both binaries render identical trusted fixtures at 800x480 (Stele's
+fixed headless width). Each engine boots separately on QEMU TCG with
+486/16 MiB or pentium/32 MiB, no NIC or swap, three fresh processes per
+fixture. PID 1 mounts a bounded 3 MiB tmpfs for output, uses wait4 to
+measure guest-process peak RSS and CPU time, records end-to-end guest
+monotonic elapsed time, output dimensions/hash, memory availability,
+return status, and deletes output after each observation. No claim of
+real 66/200 MHz timings, first readable paint, or instruction counts:
+QEMU TCG runs at host-dependent speed, and Stele encodes PNG while
+Weststar writes PPM. File-backed resident executable pages count in RSS,
+tmpfs output is separate system memory. Boot failures and OOMs are
+recorded; incomplete guest runs fail the harness, not silently substitute
+host numbers. Results include failed engine renders. 6/16 MiB RSS
+targets are diagnostic. W07b retired instruction instrumentation,
+W07d larger conformance/Acid2 and W07e LTO remain pending.
+
+Host QEMU-user smoke renders each fixture for visual review and checks
+16 independent CSS pixels on w06 at the shared viewport. Host output
+checksums are compared to guest outputs. These are not guest memory or
+real-hardware performance measurements. Evidence includes serial logs,
+raw rows, summaries, fixture hashes, and PNG previews.
+
+Cross-repo Actions artifact download may require a fine-grained token
+with Actions read permission on Stele, added as STELE_BENCH_TOKEN to
+this fork's Actions secrets. The default is the current workflow token;
+if rejected, supply that token or place the original pinned binary at
+out/bench-input/stele locally (manual override only checks size; record
+its provenance separately). Similarly a local kernel can be supplied at
+out/bench-input/vmlinuz. Run bench/inputs.sh, bench/build.sh inside the
+pinned builder, then bench/run.sh on a host with QEMU, xorriso, Python
+and Pillow. Benchmark implementation does not modify upstream files.
