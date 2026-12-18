@@ -18,7 +18,10 @@ sha256sum "$d/"*.rs "$d/"*.py "$d/"*.c "$d/"*.json > "$ev/experiment.sha256"
 # The July Monolith Rust nightly predates Southstar's MSRV. Pin a newer
 # nightly, reuse precisely the same target CPU, cross GCC, libc and builder.
 toolchain=nightly-2026-12-13
-rustup toolchain install "$toolchain" --profile minimal --component rust-src
+# Match the Monolith Dockerfile's rustup installation, not root's default.
+export CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup
+export PATH="$CARGO_HOME/bin:$PATH"
+rustup toolchain install "$toolchain" --profile minimal --component rust-src --no-self-update
 rustc +"$toolchain" --version | tee "$ev/rustc-version.txt"
 cross=${CROSS_COMPILE:-i486-linux-musl-}
 "$cross"gcc --version | head -n1
