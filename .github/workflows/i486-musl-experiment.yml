@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,6 +87,13 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/bench/build.sh
           sudo chown "$(id -u):$(id -g)" out/bench-init
+      - name: Build low-memory Linux 6.12.80 benchmark kernel
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/bench/build-lowmem-kernel.sh
+      - name: Return benchmark build evidence ownership
+        if: always()
+        run: |
+          if [ -d out/bench/evidence ]; then sudo chown -R "$(id -u):$(id -g)" out/bench/evidence; fi
       - name: W07 full-system guest and shared corpus
         run: bash experiments/i486/bench/run.sh
       - uses: actions/upload-artifact@v4

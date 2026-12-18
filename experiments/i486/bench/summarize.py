@@ -4,6 +4,7 @@ from pathlib import Path
 import sys,json,csv,statistics
 p=Path(sys.argv[1])
 host={(r["engine"],r["fixture"]):r for r in json.loads((p/"host-smoke.json").read_text())}
+kernel=(p/"kernel-profile.txt").read_text().strip()
 rows=[]; summaries=[]; incomplete=False
 def fields(line):
     return dict(x.split("=",1) for x in line.split()[1:] if "=" in x)
@@ -18,14 +19,14 @@ for cpu,ram,limit in (("486",16,6144),("pentium",32,16384)):
         incomplete |= not complete
         for r in found:
             h=host.get((engine,r["fixture"]),{})
-            r.update(cpu=cpu,ram_mib=ram,rss_limit_kib=limit,guest_complete=complete,memtotal_kib=guest[0]["memtotal_kib"] if guest else "",swap_kib=guest[0]["swap_kib"] if guest else "")
+            r.update(kernel=kernel,cpu=cpu,ram_mib=ram,rss_limit_kib=limit,guest_complete=complete,memtotal_kib=guest[0]["memtotal_kib"] if guest else "",swap_kib=guest[0]["swap_kib"] if guest else "")
             r["output_matches_host"]=r["valid"]=="1" and h.get("valid",False) and r["fnv32"]==h.get("fnv32")
             r["rss_within_target"]=r["valid"]=="1" and 0<int(r["rss_kib"])<=limit
             rows.append(r)
         for case in ("w06","article","stress"):
             group=[r for r in rows if r["cpu"]==cpu and r["engine"]==engine and r["fixture"]==case]
             ok=[r for r in group if r["valid"]=="1" and r["rc"]=="0" and int(r["rss_kib"])>0]
-            summary=dict(cpu=cpu,ram_mib=ram,engine=engine,fixture=case,guest_complete=complete,successful=len(ok),observed=len(group),
+            summary=dict(kernel=kernel,cpu=cpu,ram_mib=ram,engine=engine,fixture=case,guest_complete=complete,successful=len(ok),observed=len(group),
                          peak_rss_kib=max((int(r["rss_kib"]) for r in ok),default=None),
                          median_elapsed_ms=statistics.median(int(r["elapsed_us"])/1000 for r in ok) if ok else None,
                          all_outputs_match_host=len(ok)==3 and all(r["output_matches_host"] for r in ok),

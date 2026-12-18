@@ -103,3 +103,25 @@ its provenance separately). Similarly a local kernel can be supplied at
 out/bench-input/vmlinuz. Run bench/inputs.sh, bench/build.sh inside the
 pinned builder, then bench/run.sh on a host with QEMU, xorriso, Python
 and Pillow. Benchmark implementation does not modify upstream files.
+
+
+### W07 low-memory boot correction (run 11)
+
+The initial released Monolith kernel booted on Pentium/32 MiB, and
+both engines completed all nine tests there. The two 486/16 MiB
+boots timed out with **empty serial logs**, before PID 1. The release
+savedconfig specifies CONFIG_PHYSICAL_START=0x1000000 (16 MiB).
+This is a plausible boot blocker, not a proven exclusive root cause.
+
+Build a separate minimal diagnostic kernel from the same pinned Linux
+6.12.80 source as Monolith v0.2.0-alpha2 (SHA-512 from the release
+Manifest). Use a 2 MiB physical start/alignment, disable relocation,
+highmem and swap, retain i486, ELF, proc, tmpfs, serial and the same
+PIIX/ATAPI ISO9660 boot path. This is a different kernel configuration,
+not a modified Monolith release. Both 16 and 32 MiB profiles now use
+this identical low-memory build for comparability. Retain the original
+32 MiB released-kernel results from run 50188339459 separately.
+Capture effective config, kernel hash, build log, early serial output and
+boot failures; do not substitute a larger RAM profile. Build the kernel
+with bench/build-lowmem-kernel.sh inside the pinned builder after
+bench/inputs.sh. The new kernel and boot path require CI verification.

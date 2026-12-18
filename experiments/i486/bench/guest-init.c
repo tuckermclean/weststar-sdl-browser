@@ -20,7 +20,7 @@ static volatile sig_atomic_t child_pid;
 static void timed_out(int sig){(void)sig;if(child_pid>0)kill(child_pid,SIGKILL);}
 static long long us(struct timespec t){return (long long)t.tv_sec*1000000+t.tv_nsec/1000;}
 static long long tvus(struct timeval t){return (long long)t.tv_sec*1000000+t.tv_usec;}
-static void done(int ok){printf("BENCH_DONE ok=%d\n",ok);fflush(stdout);sync();reboot(RB_POWER_OFF);reboot(RB_AUTOBOOT);for(;;)pause();}
+static void done(int ok){printf("BENCH_DONE ok=%d\n",ok);fflush(stdout);sync();reboot(RB_AUTOBOOT);reboot(RB_POWER_OFF);for(;;)pause();}
 static void check(int ok,const char *why){if(!ok){printf("BENCH_ERROR %s errno=%d\n",why,errno);done(0);}}
 static void meminfo(long *total,long *free_kb,long *avail,long *swap){
     FILE *f=fopen("/proc/meminfo","r");check(f!=NULL,"meminfo");

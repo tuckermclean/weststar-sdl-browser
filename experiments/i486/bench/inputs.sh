@@ -14,6 +14,7 @@ if [[ ! -f "$base/stele" ]]; then
   unzip -p "$base/stele.zip" stele > "$base/stele"
 fi
 test "$(stat -c %s "$base/stele")" = 1492912
+echo '734b278c2efabf6fbce0885355340c5fa342c77c6722977a4ab14b39ca6312a4  out/bench-input/stele' | sha256sum -c -
 chmod +x "$base/stele"
 if [[ ! -f "$base/vmlinuz" ]]; then
   curl --fail --silent --show-error --location --retry 2 \
@@ -22,3 +23,10 @@ if [[ ! -f "$base/vmlinuz" ]]; then
   xorriso -osirrox on -indev "$base/monolith.iso" -extract /boot/vmlinuz "$base/vmlinuz"
 fi
 sha256sum "$base/stele" "$base/vmlinuz" out/render.bin
+
+# Source pinned to the exact release package Manifest (6.12.80).
+if [[ ! -f "$base/linux-6.12.80.tar.xz" ]]; then
+  curl --fail --silent --show-error --location --retry 2 \
+    https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.80.tar.xz -o "$base/linux-6.12.80.tar.xz"
+fi
+echo 'e1444aeb771db0f0bd885a03585577d4507b5d6adca3e7c8c522a464458ee014d94df8c63b57857c3696cb644ccaab5f7bdc094755c20bb6e710f2368ab1c42f  out/bench-input/linux-6.12.80.tar.xz' | sha512sum -c -
