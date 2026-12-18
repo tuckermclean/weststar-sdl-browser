@@ -8,17 +8,7 @@ p=Path(sys.argv[1]).resolve()
 native=Path(sys.argv[2]).resolve()
 ev=p/"evidence"
 raw=(ev/"test.html").read_text()
-# Extra WPT wrapper and pixel reference (pinned Git blobs).
-for name,sha in {
-    "reftest.html":"80220cee7699343206378306a9e4c3fc0d048093",
-    "px-reference.html":"5a350033e3c974c08f58db8c444ff9e2953de480",
-    "common/reftest-wait.js":"66106d5bdcf1e77cf3e3ec65fab7bdc2f8e6b393",
-}.items():
-    req=urllib.request.Request(f"https://api.github.com/repos/web-platform-tests/wpt/git/blobs/{sha}",headers={"User-Agent":"Weststar-Acid2-benchmark","Accept":"application/vnd.github+json"})
-    with urllib.request.urlopen(req,timeout=30) as f:
-        data=base64.b64decode(json.load(f)["content"])
-    assert hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest()==sha
-    dst=ev/name; dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(data)
+# All WPT files were materialized and hash-verified by pinned_inputs.py.
 # Real HTTP 404 for the WPT pipe=status(404), not the contents of a successful file.
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a,**kw): super().__init__(*a,directory=str(ev),**kw)

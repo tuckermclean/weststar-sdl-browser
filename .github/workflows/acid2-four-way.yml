@@ -46,7 +46,7 @@ jobs:
             ! readelf -d "$f" | grep -q NEEDED
           done
       - name: Fetch exact WPT inputs
-        run: python3 experiments/i486/acid2/inputs.py out/four/evidence
+        run: python3 experiments/i486/acid2/pinned_inputs.py out/four/evidence
       - name: Checkout unmodified upstream engine at original fork point
         uses: actions/checkout@v4
         with:
