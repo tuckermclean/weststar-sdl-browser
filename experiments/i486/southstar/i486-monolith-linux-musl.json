@@ -18,23 +18,46 @@
     "description": "Stele i486 floor — 32-bit Linux musl, cpu=i486 (no CMPXCHG8B, no MMX/SSE), hardware x87 float. 486SX (no FPU) is a documented gap; the myth's machine is a DX2.",
     "host_tools": false,
     "std": true,
-    "tier": 3
+    "tier": 3,
+    "standard_library_support": {
+      "supported": [
+        "core",
+        "alloc",
+        "std"
+      ],
+      "default": [
+        "core",
+        "alloc",
+        "std"
+      ]
+    }
   },
   "os": "linux",
   "panic-strategy": "abort",
   "position-independent-executables": false,
   "pre-link-args": {
-    "gnu-cc": ["-m32", "-Wl,-melf_i386"],
-    "gnu-lld-cc": ["-m32", "-Wl,-melf_i386"]
+    "gnu-cc": [
+      "-m32",
+      "-Wl,-melf_i386"
+    ],
+    "gnu-lld-cc": [
+      "-m32",
+      "-Wl,-melf_i386"
+    ]
   },
   "relocation-model": "static",
   "relro-level": "full",
   "stack-probes": {
     "kind": "inline"
   },
-  "supported-split-debuginfo": ["packed", "unpacked", "off"],
+  "supported-split-debuginfo": [
+    "packed",
+    "unpacked",
+    "off"
+  ],
   "supports-fentry": true,
-  "target-family": ["unix"],
+  "target-family": [
+    "unix"
+  ],
   "target-pointer-width": 32
 }
-
