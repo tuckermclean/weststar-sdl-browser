@@ -1,0 +1,44 @@
+name: W07d Acid1 rendering comparison
+on:
+  push:
+    branches: ['experiment/acid1']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acid1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install i486 emulator and image tools
+        run: sudo apt-get update && sudo apt-get install -y qemu-user python3-pil unzip curl
+      - name: Download and verify previously tested executables
+        env:
+          WEST_TOKEN: ${{ github.token }}
+          STELE_TOKEN: ${{ secrets.STELE_BENCH_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/acid1/bin
+          curl --fail --silent --show-error --location --retry 2 -H "Authorization: Bearer $WEST_TOKEN" https://api.github.com/repos/tuckermclean/weststar-sdl-browser/actions/artifacts/17184364873/zip -o out/acid1/west.zip
+          unzip -p out/acid1/west.zip out/w07e2/both.bin > out/acid1/bin/weststar
+          echo 'd1bac5628dd4fa83b0eee7c3ca2da4b3ba275bc382d38a5cbdaea555cc5ff779  out/acid1/bin/weststar' | sha256sum -c -
+          curl --fail --silent --show-error --location --retry 2 -H "Authorization: Bearer $STELE_TOKEN" https://api.github.com/repos/tuckermclean/stele-browser/actions/artifacts/16121450620/zip -o out/acid1/stele.zip
+          echo '66d65beb5a19cb4d0f5301c36551bf7fc0a36b698f1fd6034c4a135c493c14f2  out/acid1/stele.zip' | sha256sum -c -
+          unzip -p out/acid1/stele.zip stele > out/acid1/bin/stele
+          echo '734b278c2efabf6fbce0885355340c5fa342c77c6722977a4ab14b39ca6312a4  out/acid1/bin/stele' | sha256sum -c -
+          chmod +x out/acid1/bin/*
+      - name: Fetch exact WPT Acid1 assets
+        run: |
+          python3 experiments/i486/acid1/inputs.py out/acid1/evidence
+      - name: Render and preserve all outcomes
+        run: python3 experiments/i486/acid1/compare.py out/acid1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acid1-comparison
+          path: out/acid1/evidence/
+          if-no-files-found: warn
