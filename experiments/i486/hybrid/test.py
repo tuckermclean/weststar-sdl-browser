@@ -61,7 +61,11 @@ try:
             wait_color("gui-next.png",(0,136,0))
             subprocess.run(["xdotool","mousemove","--window",wid,"12","12","click","1"],check=True)
             wait_color("gui-back.png",(0,119,204))
-            subprocess.run(["xdotool","key","--window",wid,"ctrl+q"],check=True)
+            # Focus the window, then inject real XTEST key events. Targeted
+            # XSendEvent races with destruction of the window on Ctrl+Q
+            # keydown (the subsequent keyup can fail with BadWindow).
+            subprocess.run(["xdotool","windowfocus","--sync",wid],check=True,timeout=5)
+            subprocess.run(["xdotool","key","ctrl+q"],check=True,timeout=5)
             proc.wait(timeout=10);assert proc.returncode==0
         finally:
             if proc.poll() is None:proc.kill();proc.wait()
