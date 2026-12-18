@@ -1,0 +1,114 @@
+name: S01 Southstar native parser and cascade on i486-musl
+on:
+  push:
+    branches: [experiment/southstar-i486]
+    paths:
+      - '.github/workflows/southstar-i486.yml'
+      - 'experiments/i486/southstar/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  s01:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: nordstjernen-web/southstar-browser
+          ref: 57993309651f6f57930274555ff85f6f0fda8190
+          path: southstar
+          persist-credentials: false
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y qemu-user qemu-system-x86 xorriso curl file
+      - name: Build dependency-free Southstar HTML5 parser probe
+        id: parser
+        continue-on-error: true
+        run: |
+          mkdir -p out/s01/evidence
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/southstar/build.sh parser 2>&1 | tee out/s01/evidence/parser-build.log
+      - name: Build native Southstar DOM and CSS cascade without JS, font or graphics stack
+        id: cascade
+        continue-on-error: true
+        run: |
+          mkdir -p out/s01/evidence
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/southstar/build.sh cascade 2>&1 | tee out/s01/evidence/cascade-build.log
+      - name: Fix ownership and run strict correctness probes on QEMU 486
+        id: smoke
+        if: always()
+        continue-on-error: true
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" out/s01/evidence || true
+          if [ -d out/s01/native ]; then sudo chown -R "$(id -u):$(id -g)" out/s01/native; fi
+          set -o pipefail
+          mkdir -p out/s01/evidence
+          result=0
+          for mode in parser cascade; do
+            if [ -x "out/s01/native/s01-$mode" ]; then
+              timeout 60 qemu-i386 -cpu 486 "out/s01/native/s01-$mode" --selftest 2>&1 | tee "out/s01/evidence/$mode.selftest.log" || result=1
+              grep -qx "S01_SELFTEST $mode ok" "out/s01/evidence/$mode.selftest.log" || result=1
+            else
+              echo "S01 $mode unbuilt"
+              result=1
+            fi
+          done
+          exit "$result"
+      - name: Build identical H02 diagnostic guest with S01 sampler
+        if: always() && (steps.parser.outcome == 'success' || steps.cascade.outcome == 'success')
+        id: kernel
+        continue-on-error: true
+        run: |
+          mkdir -p out/h02/evidence out/s01/evidence
+          curl --fail --silent --show-error --location --retry 2 https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.80.tar.xz -o out/h02/linux-6.12.80.tar.xz
+          echo 'e1444aeb771db0f0bd885a03585577d4507b5d6adca3e7c8c522a464458ee014d94df8c63b57857c3696cb644ccaab5f7bdc094755c20bb6e710f2368ab1c42f  out/h02/linux-6.12.80.tar.xz' | sha512sum -c -
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/h02/kernel.sh 2>&1 | tee out/s01/evidence/kernel.log
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash -euc '
+            i486-linux-musl-gcc -Os -march=i486 -mtune=i486 -mno-mmx -mno-sse -mno-sse2 -static -no-pie -s experiments/i486/southstar/init.c -o out/s01/s01-init
+          '
+      - name: S01 memory and timing in real 8/16/32 MiB system guests
+        id: guests
+        if: always() && steps.kernel.outcome == 'success'
+        continue-on-error: true
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" out/h02/evidence out/s01/evidence
+          sudo chown "$(id -u):$(id -g)" out/s01/s01-init
+          cp out/h02/evidence/h02.resolved.config out/s01/evidence/kernel.config
+          cp out/h02/evidence/h02-kernel-sha256.txt out/s01/evidence/kernel.sha256
+          bash experiments/i486/southstar/guest.sh
+      - name: Publish stage outcomes
+        if: always()
+        run: |
+          {
+            echo '# S01 — parse, DOM and cascade extraction (not layout or paint)'
+            echo
+            echo 'Parser: ${{ steps.parser.outcome }}'
+            echo 'Cascade: ${{ steps.cascade.outcome }}'
+            echo 'QEMU user-mode correctness: ${{ steps.smoke.outcome }}'
+            echo 'Guest kernel: ${{ steps.kernel.outcome }}'
+            echo 'Guest measurements: ${{ steps.guests.outcome }}'
+            if [ -f out/s01/evidence/summary.md ]; then cat out/s01/evidence/summary.md; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: southstar-s01-evidence
+          path: |
+            out/s01/evidence/
+            out/s01/native/
+          if-no-files-found: warn
+      - name: Gate on both successful probes and valid 16/32 MiB guests
+        if: always()
+        run: |
+          test '${{ steps.parser.outcome }}' = success
+          test '${{ steps.cascade.outcome }}' = success
+          test '${{ steps.smoke.outcome }}' = success
+          test '${{ steps.kernel.outcome }}' = success
+          test '${{ steps.guests.outcome }}' = success
