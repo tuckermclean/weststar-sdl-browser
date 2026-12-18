@@ -37,6 +37,8 @@ try:
     hit=run(["--trusted-network","--hit",url,"10","8"])
     assert "next.html" in hit and "H01 LINK Some" in hit,hit
     # Test actual X11 shell using the same Stele chrome and Protolith event path.
+    # Check the display before the GUI starts; Xvfb is launched with -noreset.
+    subprocess.run(["xdotool","getdisplaygeometry"],check=True,timeout=5)
     with (out/"gui.log").open("wb") as log:
         proc=subprocess.Popen(cmd+["--trusted-network",url],env=env,stdout=log,stderr=subprocess.STDOUT)
         try:
@@ -44,7 +46,7 @@ try:
             for _ in range(40):
                 p=subprocess.run(["xdotool","search","--onlyvisible","--name","Stele / Weststar H01"],text=True,capture_output=True)
                 if p.returncode==0:wid=p.stdout.split()[-1];break
-                if proc.poll() is not None:raise RuntimeError("GUI exited")
+                if proc.poll() is not None:raise RuntimeError(f"GUI exited with rc={proc.returncode}")
                 time.sleep(.25)
             assert wid,"no X11 window"
             def wait_color(name,rgb):
@@ -69,6 +71,8 @@ try:
             proc.wait(timeout=10);assert proc.returncode==0
         finally:
             if proc.poll() is None:proc.kill();proc.wait()
+            log.flush()
+            print("H01 GUI LOG:\n"+(out/"gui.log").read_text(errors="replace"),flush=True)
     (out/"http-requests.json").write_text(json.dumps(requests,indent=2))
     print("H01_PASS: local + HTTP + linked CSS + scroll/cache + Weststar hit + actual Protolith GUI link and Back",flush=True)
 finally:server.shutdown()

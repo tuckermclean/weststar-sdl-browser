@@ -54,9 +54,11 @@ jobs:
           echo "TOTAL_BINARY_BYTES=$total; FLOOR=1474560; EXPERIMENT_NO_SIZE_WAIVER_FOR_RELEASE" | tee -a sizes.txt
           chmod +x weststar-worker stele-weststar
       - name: Verify local and HTTP fetch, CSS, scrolling, native hit, actual X11
+        id: h01_smoke
+        continue-on-error: true # H02 is independent of X11; assert this outcome at end.
         run: |
           set -o pipefail
-          xvfb-run -a -s '-screen 0 1024x768x24' python3 experiments/i486/hybrid/test.py 2>&1 | tee out/hybrid/test.log
+          xvfb-run -a -s '-screen 0 1024x768x24 -noreset' python3 experiments/i486/hybrid/test.py 2>&1 | tee out/hybrid/test.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -96,6 +98,7 @@ jobs:
       - name: Publish H02 measurements in job summary
         if: always()
         run: |
+          echo "H01 smoke outcome: ${{ steps.h01_smoke.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           if [ -f out/h02/evidence/summary.md ]; then cat out/h02/evidence/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -104,3 +107,9 @@ jobs:
           path: |
             out/h02/evidence/
           if-no-files-found: warn
+
+      - name: Preserve H01 smoke-test failure in overall outcome
+        if: ${{ always() && steps.h01_smoke.outcome == 'failure' }}
+        run: |
+          echo "H01 smoke failed; H02 benchmark results (if any) are separate."
+          exit 1
