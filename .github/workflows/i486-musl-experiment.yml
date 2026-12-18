@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
         with:
@@ -107,6 +107,15 @@ jobs:
           if [ -d out/w07e ]; then sudo chown -R "$(id -u):$(id -g)" out/w07e; fi
       - name: W07e same-guest optimization comparisons and allocation profile
         run: bash experiments/i486/bench/run-variants.sh
+      - name: Build W07e round-two CSS representation and lifetime variants
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf bash experiments/i486/bench/build-round2.sh
+      - name: Return W07e round-two output ownership
+        if: always()
+        run: |
+          if [ -d out/w07e2 ]; then sudo chown -R "$(id -u):$(id -g)" out/w07e2; fi
+      - name: W07e round-two exact pixel and 16 MiB guest comparisons
+        run: bash experiments/i486/bench/run-round2.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -127,6 +136,10 @@ jobs:
             out/w07e/*.map
             out/w07e/evidence/
             out/w07e/root/fixtures/edge.html
+            out/w07e2/*.bin
+            out/w07e2/*.log
+            out/w07e2/evidence/
+            out/w07e2/root/fixtures/complex.html
             experiments/i486/fixtures/w06.html
             experiments/i486/OFL.TXT
             experiments/i486/FONT-NOTICE.md

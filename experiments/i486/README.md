@@ -165,3 +165,46 @@ Do not auto-promote a variant. The profile phase stats and largest symbol
 lists inform follow-up work (cache/pool lifetimes, parser arena ownership,
 raster scratch reuse, fixed-point scaling). No claims about real-clock
 486 performance, untrusted HTML safety, or correctness beyond the tests.
+
+
+## W07e round two — CSS representation and lifetime experiments (candidate)
+
+Round one verified: combined LTO+IO+glyph 1,424,820 bytes; 46/64/143 ms
+geometry/article/stress in run 50198855904. The small document's CSS phase
+was the fixed RSS cost (0.70 to 3.14 MiB); paint adds the expected
+800*480*4 surface. Cache-off barely helped. The old allocation counts
+double-counted some nested allocator requests.
+
+The main hypothesis is the oversized ns_css_value union: even simple
+lengths/keywords reserve the largest inline payload, grid tracks (24
+tracks + 32 line names), transforms (8 ops with matrix3d), or gradients
+(32 stops). Round two prints actual i486 sizeof values/styles/boxes/DOM
+and moves those three large payloads out of the value union into separately
+allocated, kind-specific storage. Capacities are unchanged. Generator
+rewrites all copied source consumers, constructors, parse error cleanup,
+destructor, and copy-on-write; no upstream files changed. All compiled
+engine translation units share the new ABI, never old/new object mixing.
+This is an experimental representation change, not a certified complete
+browser ABI: unsupported upstream code paths and general memory safety
+still require broader tests before adoption.
+
+Separate candidate releases one-shot parser backing after owning DOM
+strings, input source, parsed sheets and UA cache, declaration/style
+memo, freed style/box pools and measure cache before allocating the
+framebuffer. It opts out of incremental restyling, so do not use that
+lifetime policy for a live interactive session. The combined candidate
+tests both changes. CSS values are refcounted; any unexpected lifetime
+assumption is a candidate regression, not something to mask.
+
+Compare optimized baseline/lifetime/compact/both, plus two separate
+non-LTO detailed allocation profiles (original and compact ABI) on the
+same 486/16 MiB guest. Profile now wraps nscore allocation entrypoints,
+suppresses nested allocator calls, records actual caller PCs, and brackets
+author sheet parsing, UA parse, index setup, cascade preparation/walk.
+Still counts requests rather than live allocated bytes; internal calls
+can bypass linker wrapping. Do not compare profile timing to optimized
+variants. Pixel equality across all previous fixtures plus complex
+gradient, named grid tracks, invalid track parsing, transform font-unit
+COW, calc and shadow fixture is mandatory; compact cascade probe also
+must pass. Archive exact maps, sizes, raw logs, profile symbolization and
+all guest measurements. No automatic promotion.
