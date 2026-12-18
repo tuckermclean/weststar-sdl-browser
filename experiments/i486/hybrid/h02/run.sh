@@ -39,7 +39,7 @@ for ram in 32 16 8; do
     rc=$?
     set -e
     printf '\nH02_HOST_QEMU_EXIT=%d\n' "$rc" >> "$log"
-    grep -E 'H02_(GUEST|BEGIN|PHASE|RESULT|DONE|INFRA|ERROR|HOST_QEMU_EXIT)|Out of memory|Killed process|Kernel panic' "$log" || true
+    grep -E 'H02_(GUEST|TIMER_OK|BEGIN|PHASE|RESULT|DONE|INFRA|ERROR|HOST_QEMU_EXIT)|Out of memory|Killed process|Kernel panic' "$log" || true
     if ! grep -q 'H02_DONE ok=1' "$log"; then tail -n 40 "$log";fi
   done
 done

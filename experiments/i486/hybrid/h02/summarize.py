@@ -23,10 +23,10 @@ for ram in (32,16,8):
                 current.update(attrs(l.split("H02_RESULT ",1)[1]))
                 current["valid"]=int(int(current["rc"])==0 and all(current.get(stage+"_pixels",0)>=20000 for stage in ("first","bottom","back")))
                 rows.append(current);got.append(current);current=None
-        complete=guest is not None and guest.get("swap_kib")=="0" and guest.get("bpp")=="16" and done and len(got)==9
+        complete=guest is not None and guest.get("swap_kib")=="0" and guest.get("bpp")=="16" and done and any('H02_TIMER_OK' in l for l in lines) and len(got)==9
         boots.append((ram,engine,guest,complete,got))
         # 8 MiB is exploratory; do not mistake a failure to boot for an engine failure.
-        if ram>=16 and not complete:bad=True
+        if ram>=16 and (not complete or sum(x['valid'] for x in got)!=9):bad=True
 fields=["ram_mib","engine","fixture","rep","valid","rc","timeout","first_us","bottom_us","back_us","first_pixels","bottom_pixels","back_pixels","sampled_tree_rss_kib","wait4_maxrss_kib","samples","wall_us","user_us","sys_us","available_before_kib","available_min_kib","available_after_kib"]
 with (ev/"results.csv").open("w",newline="") as f:
     w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore");w.writeheader();w.writerows(rows)

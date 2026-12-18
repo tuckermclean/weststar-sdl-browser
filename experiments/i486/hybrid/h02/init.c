@@ -80,7 +80,8 @@ static void run_one(const char *engine,const char *name,int rep) {
             do{got=wait4(p,&status,0,&r);}while(got<0&&errno==EINTR);
             check(got==p,"timeout reap");break;
         }
-        struct timespec delay={0,10000000L};nanosleep(&delay,NULL);
+        struct timespec delay={0,10000000L};
+        while(nanosleep(&delay,&delay)!=0)check(errno==EINTR,"sampler nanosleep");
     }
     int rc=WIFEXITED(status)?WEXITSTATUS(status):128+(WIFSIGNALED(status)?WTERMSIG(status):0);
     long long wall=now_us()-start;
@@ -111,6 +112,12 @@ int main(void) {
     check(atoi(depth)==16,"fb depth is not 16");
     long total,avail,swap;meminfo(&total,&avail,&swap);
     printf("H02_GUEST engine=%s memtotal_kib=%ld available_kib=%ld swap_kib=%ld fb_virtual=%s bpp=%s\n",engine,total,avail,swap,geometry,depth);
+    // Failed sleep previously made the sampler spin and biased every timing.
+    long long sleep_start=now_us();
+    struct timespec test_delay={0,100000000L};
+    while(nanosleep(&test_delay,&test_delay)!=0)check(errno==EINTR,"preflight nanosleep");
+    check(now_us()-sleep_start>=90000,"preflight sleep duration");
+    printf("H02_TIMER_OK elapsed_us=%lld\n",now_us()-sleep_start);
     const char *names[]={"simple","article","stress"};
     for(int rep=1;rep<=3;rep++)for(int i=0;i<3;i++)run_one(engine,names[i],rep);
     done(1);
