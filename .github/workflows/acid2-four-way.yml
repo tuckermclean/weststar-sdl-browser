@@ -1,0 +1,89 @@
+name: A01 Acid2 four-way baseline
+on:
+  push:
+    branches: ['experiment/acid2-four-way']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  comparison:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      NS_ALLOW_ROOT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install comparison tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user python3-pil unzip curl xvfb xauth xdotool imagemagick fonts-dejavu-core
+      - name: Download exact i486 binaries from successful benchmark
+        env:
+          WEST_TOKEN: ${{ github.token }}
+          STELE_TOKEN: ${{ secrets.STELE_BENCH_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/four/bin out/four/evidence
+          curl -fSsL --retry 2 -H "Authorization: Bearer $WEST_TOKEN" https://api.github.com/repos/tuckermclean/weststar-sdl-browser/actions/artifacts/17184364873/zip -o out/four/west.zip
+          unzip -p out/four/west.zip out/render.bin > out/four/bin/weststar-original
+          unzip -p out/four/west.zip out/w07e2/both.bin > out/four/bin/weststar-optimized
+          echo '83b8a82e8c3479bdd612d891eb061c65d48788dab0cd8e860dda9e708f04ec19  out/four/bin/weststar-original' | sha256sum -c -
+          echo 'd1bac5628dd4fa83b0eee7c3ca2da4b3ba275bc382d38a5cbdaea555cc5ff779  out/four/bin/weststar-optimized' | sha256sum -c -
+          curl -fSsL --retry 2 -H "Authorization: Bearer $STELE_TOKEN" https://api.github.com/repos/tuckermclean/stele-browser/actions/artifacts/16121450620/zip -o out/four/stele.zip
+          echo '66d65beb5a19cb4d0f5301c36551bf7fc0a36b698f1fd6034c4a135c493c14f2  out/four/stele.zip' | sha256sum -c -
+          unzip -p out/four/stele.zip stele > out/four/bin/stele
+          echo '734b278c2efabf6fbce0885355340c5fa342c77c6722977a4ab14b39ca6312a4  out/four/bin/stele' | sha256sum -c -
+          chmod +x out/four/bin/*
+          sha256sum out/four/bin/* | tee out/four/evidence/binary-sha256.txt
+          stat -c '%s %n' out/four/bin/* | tee out/four/evidence/binary-sizes.txt
+          for f in out/four/bin/*; do
+            readelf -h "$f"
+            ! readelf -l "$f" | grep -q INTERP
+            ! readelf -d "$f" | grep -q NEEDED
+          done
+      - name: Fetch exact WPT inputs
+        run: python3 experiments/i486/acid2/inputs.py out/four/evidence
+      - name: Checkout unmodified upstream engine at original fork point
+        uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/weststar-sdl-browser
+          ref: 972a3d150d75d967996ccee130bdd520f4a70d6d
+          path: full-weststar
+          persist-credentials: false
+      - name: Build full Weststar with upstream Linux CI dependencies
+        id: full
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config meson ninja-build git \
+            libsdl3-dev libcurl4-openssl-dev libssl-dev \
+            libharfbuzz-dev libfribidi-dev libfontconfig-dev \
+            libfreetype-dev libsqlite3-dev libseccomp-dev \
+            zlib1g-dev libbrotli-dev libzstd-dev libopusfile-dev libvorbis-dev \
+            libthai-dev libenchant-2-dev libepoxy-dev glslang-dev libegl1 libgl1-mesa-dri \
+            libdav1d-dev libvpx-dev libopenh264-dev libopus-dev \
+            2>&1 | tee out/four/evidence/full-install.log
+          cd full-weststar
+          git rev-parse HEAD | tee ../out/four/evidence/full-source.txt
+          test "$(git rev-parse HEAD)" = 972a3d150d75d967996ccee130bdd520f4a70d6d
+          meson setup builddir -Db_lto=false -Dpdfjs=disabled 2>&1 | tee ../out/four/evidence/full-configure.log
+          meson compile -C builddir -j 4 2>&1 | tee ../out/four/evidence/full-build.log
+          test -x builddir/src/sdl/weststar
+          ldd builddir/src/sdl/weststar | tee ../out/four/evidence/full-ldd.txt
+          git diff --exit-code
+      - name: Compare all four and preserve failures
+        if: always()
+        run: |
+          test -f out/four/evidence/test.html
+          xvfb-run -a -s '-screen 0 1024x768x24' python3 experiments/i486/acid2/four_way.py out/four full-weststar/builddir/src/sdl/weststar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acid2-four-way
+          path: out/four/evidence/
+          if-no-files-found: error
