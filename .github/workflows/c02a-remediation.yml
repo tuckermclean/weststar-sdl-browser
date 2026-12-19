@@ -1,0 +1,166 @@
+name: C02a targeted remediation
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/c02a-remediation.yml'
+      - 'experiments/i486/rust-renderer/c02a/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  remediation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      R00B: experiments/i486/rust-renderer/r00b
+      T01: experiments/i486/rust-renderer/t01
+      C01: experiments/i486/rust-renderer/c01
+      C02: experiments/i486/rust-renderer/c02
+      C02A: experiments/i486/rust-renderer/c02a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: web-platform-tests/wpt
+          ref: 59538cb103a2bfbd676a27ef806cc7ee7706107e
+          path: wpt-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /css/css-variables/variable-reference-01.html
+            /css/css-variables/support/color-green-ref.html
+            /css/css-variables/variable-reference-02.html
+            /css/css-variables/variable-reference-03.html
+            /css/css-variables/variable-reference-04.html
+            /css/css-conditional/at-media-001.html
+            /css/css-conditional/at-supports-001-ref.html
+            /css/css-conditional/at-media-002.html
+            /css/css-conditional/at-supports-001.html
+            /css/css-conditional/at-supports-002.html
+            /css/css-sizing/calc-margins-block.html
+            /css/reference/ref-filled-green-100px-square-only.html
+            /css/css-sizing/calc-margins-flex.html
+            /css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-001.html
+            /css/reference/ref-filled-green-200px-square.html
+            /css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-024.html
+            /css/reference/ref-filled-green-300px-square.html
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: bc4c959ac50af769ca188a5f55a8466eb1a333f5
+          path: zen-source
+          persist-credentials: false
+      - name: Install reference tools and generate atlas
+        run: |
+          sudo apt-get install -y fonts-liberation php-cli
+          python3 -m venv "$RUNNER_TEMP/c02a-venv"
+          "$RUNNER_TEMP/c02a-venv/bin/pip" install -r "$R00B/requirements.txt"
+          "$RUNNER_TEMP/c02a-venv/bin/python" -m playwright install --with-deps firefox
+          mkdir -p out/{c02a/{corpus,results,binaries},t01}
+          "$RUNNER_TEMP/c02a-venv/bin/python" "$T01/generate-fonts.py" out/t01
+          cp out/t01/{atlas-manifest.json,font-license.txt} out/c02a/results/
+      - name: Generate unchanged C01 and C02 independent suites
+        id: generate
+        run: |
+          "$RUNNER_TEMP/c02a-venv/bin/python" "$C01/test_score.py"
+          "$RUNNER_TEMP/c02a-venv/bin/python" "$C01/generate.py" out/c02a/c01 wpt-source
+          "$RUNNER_TEMP/c02a-venv/bin/python" "$C02/generate.py" out/c02a/c02
+      - name: Acquire bounded real replays, pinned Zen first
+        id: snapshot
+        if: steps.generate.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p out/c02a/real
+          timeout --kill-after=10s 4m "$RUNNER_TEMP/c02a-venv/bin/python" "$T01/snapshot-pinned.py" out/c02a/real zen-source --only zen-213 zen-214 zen-218 | tee out/c02a/results/snapshot-zen.log || true
+          timeout --kill-after=10s 2m "$RUNNER_TEMP/c02a-venv/bin/python" "$T01/snapshot-pinned.py" out/c02a/real zen-source --only wikipedia-486 | tee out/c02a/results/snapshot-wiki.log || true
+      - name: Add held-out composition and independent raster pressure tests
+        id: merge
+        if: always() && steps.generate.outcome == 'success'
+        run: |
+          "$RUNNER_TEMP/c02a-venv/bin/python" "$C02A/generate.py" out/c02a/corpus out/c02a/c01 out/c02a/c02 out/c02a/extra out/c02a/real
+          cp out/c02a/corpus/{cases,manifest}.json out/c02a/results/
+      - name: Build three separately linked i486-musl variants and text probes
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$C02A/build.sh" 2>&1 | tee out/c02a/results/build.log
+      - name: Verify static ELF target and dependency constraints
+        id: audit
+        if: always() && steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for bin in out/c02a/binaries/*; do
+            file "$bin"
+            readelf -h "$bin" | grep ELF32
+            readelf -h "$bin" | grep 'Intel 80386'
+            if readelf -l "$bin" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$bin" | grep -q NEEDED; then exit 1; fi
+          done
+          if grep -Ei 'lib(harfbuzz|freetype|fontconfig|fribidi|SDL|quickjs|cairo|pango|gtk|wamr|glib-2\.0)' out/c02a/*.map; then exit 1; fi
+          sha256sum out/c02a/binaries/* > out/c02a/results/binaries.sha256
+          stat -c '%s %n' out/c02a/binaries/* > out/c02a/results/binaries-size.txt
+      - name: Prove old text bug on actual i486, then candidate passes
+        id: probe
+        if: always() && steps.audit.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker build -t c02a-native "$R00B"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt=no-new-privileges --memory 128m \
+            -v "$PWD/out/c02a/binaries:/binaries:ro" c02a-native sh -c 'qemu-i386 -cpu 486 /binaries/probe-old; rc=$?; test "$rc" -eq 1 || exit 1; qemu-i386 -cpu 486 /binaries/probe-fixed' 2>&1 | tee out/c02a/results/text-probe.log
+          grep -q "C02A text FAIL" out/c02a/results/text-probe.log
+          grep -q "PASS C02A" out/c02a/results/text-probe.log
+      - name: Validate all independent oracles and capture real Firefox replays
+        id: reference
+        if: always() && steps.merge.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout --kill-after=10s 12m "$RUNNER_TEMP/c02a-venv/bin/python" "$C02/reference.py" out/c02a/corpus out/c02a/results | tee out/c02a/results/reference.log
+      - name: Capture actual i486 variants offline, record memory and raster telemetry
+        id: native
+        if: always() && steps.merge.outcome == 'success' && steps.audit.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker build -t c02a-native "$R00B"
+          timeout --kill-after=10s 18m docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --cap-drop ALL --security-opt=no-new-privileges --pids-limit 128 --memory 768m --cpus 2 \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/$C02A/native.py:/test/native.py:ro" \
+            -v "$PWD/out/c02a/corpus:/corpus:ro" \
+            -v "$PWD/out/c02a/binaries:/binaries:ro" \
+            -v "$PWD/out/c02a/results:/results:rw" \
+            c02a-native python3 /test/native.py /corpus /binaries /results | tee out/c02a/results/native.log
+      - name: Score old, fixed and cache variants; preserve failure evidence
+        id: score
+        if: always() && steps.merge.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/c02a-venv/bin/python" "$C02A/score.py" out/c02a/corpus out/c02a/results | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c02a-remediation
+          path: out/c02a/results/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Final acceptance (all six targets, no previously passing regression, cache pressure)
+        if: always()
+        run: |
+          test '${{ steps.generate.outcome }}' = success
+          test '${{ steps.merge.outcome }}' = success
+          test '${{ steps.build.outcome }}' = success
+          test '${{ steps.audit.outcome }}' = success
+          test '${{ steps.probe.outcome }}' = success
+          test '${{ steps.reference.outcome }}' = success
+          test '${{ steps.native.outcome }}' = success
+          test '${{ steps.score.outcome }}' = success
