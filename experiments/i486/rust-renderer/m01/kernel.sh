@@ -31,6 +31,10 @@ for symbol in "${required[@]}"; do
   "$c" --file "$out/.config" -e "$symbol"
 done
 "$c" --file "$out/.config" --set-val SERIAL_8250_NR_UARTS 1 --set-val SERIAL_8250_RUNTIME_UARTS 1
+# The default nonrelocatable Linux load address is 16 MiB, which is
+# outside an 8/16 MiB guest. Use the classic 1 MiB x86 protected-mode
+# load address and matching alignment for every RAM setting.
+"$c" --file "$out/.config" --set-val PHYSICAL_START 0x100000 --set-val PHYSICAL_ALIGN 0x100000
 make ARCH=i386 O="$out" olddefconfig
 # Report every unsatisfied symbol at once; VIRTIO itself is selected by PCI.
 missing=0
@@ -45,6 +49,8 @@ if (( missing )); then
   exit 1
 fi
 grep -qx 'CONFIG_X86_MINIMUM_CPU_FAMILY=4' "$out/.config"
+grep -qx 'CONFIG_PHYSICAL_START=0x100000' "$out/.config"
+grep -qx 'CONFIG_PHYSICAL_ALIGN=0x100000' "$out/.config"
 if grep -qx 'CONFIG_SWAP=y' "$out/.config"; then
   echo "unexpected swap support"
   exit 1
