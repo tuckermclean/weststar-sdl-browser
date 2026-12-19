@@ -1,0 +1,17 @@
+[
+  {"id":"smoke","title":"Independent geometry smoke","kind":"synthetic"},
+  {"id":"wikipedia-486","title":"Wikipedia — Intel 80486","kind":"wiki","url":"https://en.wikipedia.org/wiki/Intel_80486?useskin=vector","fallback":"https://en.wikipedia.org/wiki/Intel_80486?useskin=monobook"},
+  {"id":"wiki-html","title":"Wikipedia — HTML","kind":"wiki","url":"https://en.wikipedia.org/wiki/HTML?useskin=vector"},
+  {"id":"zen-001","title":"CSS Zen Garden 001","kind":"zen","url":"https://csszengarden.com/001/"},
+  {"id":"zen-213","title":"CSS Zen Garden 213","kind":"zen","url":"https://csszengarden.com/213/"},
+  {"id":"zen-214","title":"CSS Zen Garden 214","kind":"zen","url":"https://csszengarden.com/214/"},
+  {"id":"zen-215","title":"CSS Zen Garden 215","kind":"zen","url":"https://csszengarden.com/215/"},
+  {"id":"zen-216","title":"CSS Zen Garden 216","kind":"zen","url":"https://csszengarden.com/216/"},
+  {"id":"zen-217","title":"CSS Zen Garden 217","kind":"zen","url":"https://csszengarden.com/217/"},
+  {"id":"zen-218","title":"CSS Zen Garden 218","kind":"zen","url":"https://csszengarden.com/218/"},
+  {"id":"zen-219","title":"CSS Zen Garden 219","kind":"zen","url":"https://csszengarden.com/219/"},
+  {"id":"zen-220","title":"CSS Zen Garden 220","kind":"zen","url":"https://csszengarden.com/220/"},
+  {"id":"zen-221","title":"CSS Zen Garden 221","kind":"zen","url":"https://csszengarden.com/221/"},
+  {"id":"hn","title":"Hacker News","kind":"other","url":"https://news.ycombinator.com/"},
+  {"id":"gutenberg","title":"Project Gutenberg — Alice's Adventures in Wonderland","kind":"other","url":"https://www.gutenberg.org/files/11/11-h/11-h.htm"}
+]

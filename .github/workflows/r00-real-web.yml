@@ -1,0 +1,121 @@
+name: R00 real-web rendering gallery
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/r00-real-web.yml'
+      - 'experiments/i486/rust-renderer/r00/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      R00: experiments/i486/rust-renderer/r00
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - name: Install capture and Firefox tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/r00-venv"
+          "$RUNNER_TEMP/r00-venv/bin/pip" install -r "$R00/requirements.txt"
+          "$RUNNER_TEMP/r00-venv/bin/python" -m playwright install --with-deps firefox
+          mkdir -p out/r00/{corpus,gallery,binaries}
+          "$RUNNER_TEMP/r00-venv/bin/pip" freeze > out/r00/gallery/python-versions.txt
+      - name: Snapshot real HTML and authored CSS
+        id: snapshot
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/r00-venv/bin/python" "$R00/snapshot.py" out/r00/corpus | tee out/r00/gallery/snapshot.log
+      - name: Render identical offline replays in Firefox
+        id: reference
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/r00-venv/bin/python" "$R00/reference.py" out/r00/corpus out/r00/gallery | tee out/r00/gallery/reference.log
+      - name: Build genuine optimized Weststar i486 worker
+        id: weststar
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p out/r00/gallery
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/build-worker.sh 2>&1 | tee out/r00/gallery/weststar-build.log
+          cp out/hybrid/weststar-worker out/r00/binaries/
+      - name: Build pinned Stele control using proven H01/H02 scripts
+        id: stele
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/build-shell.sh 2>&1 | tee out/r00/gallery/stele-shell-build.log
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/h02/build.sh 2>&1 | tee out/r00/gallery/stele-control-build.log
+          cp out/h02/stele-control out/r00/binaries/stele
+      - name: Audit baseline ELF and dependencies
+        id: audit
+        if: always() && steps.weststar.outcome == 'success' && steps.stele.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for bin in out/r00/binaries/{stele,weststar-worker}; do
+            file "$bin"
+            readelf -h "$bin" | grep ELF32
+            readelf -h "$bin" | grep 'Intel 80386'
+            if readelf -l "$bin" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$bin" | grep -q NEEDED; then exit 1; fi
+          done
+          if grep -Ei 'lib(harfbuzz|freetype|fontconfig|fribidi|SDL|quickjs|cairo|pango|gtk|wamr|glib-2\.0)' out/hybrid/worker.map; then
+            echo forbidden native library; exit 1
+          fi
+          sha256sum out/r00/binaries/* > out/r00/gallery/binaries.sha256
+          stat -c '%s %n' out/r00/binaries/* > out/r00/gallery/binaries-size.txt
+          printf '%s\n' 'Stele b6c7f8bbe3553d831e42b978259e194244d9fa2a' 'Weststar W07e2 compact ABI/one-shot lifetime via H01 worker' > out/r00/gallery/baseline.txt
+      - name: Actual i486 rendering (network disabled)
+        id: native
+        if: always() && steps.snapshot.outcome == 'success' && steps.audit.outcome == 'success'
+        continue-on-error: true
+        run: |
+          docker build -t r00-native "$R00"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --cap-drop ALL --security-opt=no-new-privileges --pids-limit 128 --memory 768m --cpus 2 \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/$R00/native.py:/test/native.py:ro" \
+            -v "$PWD/out/r00/corpus:/corpus:ro" \
+            -v "$PWD/out/r00/binaries:/binaries:ro" \
+            -v "$PWD/out/r00/gallery:/gallery:rw" \
+            r00-native python3 /test/native.py /corpus /binaries /gallery
+      - name: Assemble screenshot gallery and gate harness
+        id: gallery
+        if: always() && steps.snapshot.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/r00-venv/bin/python" "$R00/gallery.py" out/r00/corpus out/r00/gallery | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r00-real-web-gallery
+          path: |
+            out/r00/corpus/
+            out/r00/gallery/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Final acceptance gate
+        if: always()
+        run: |
+          test '${{ steps.snapshot.outcome }}' = success
+          test '${{ steps.reference.outcome }}' = success
+          test '${{ steps.weststar.outcome }}' = success
+          test '${{ steps.stele.outcome }}' = success
+          test '${{ steps.audit.outcome }}' = success
+          test '${{ steps.native.outcome }}' = success
+          test '${{ steps.gallery.outcome }}' = success
