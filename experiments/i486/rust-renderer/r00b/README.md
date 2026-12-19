@@ -32,3 +32,9 @@ artifacts. A new capture may differ from the earlier R00 bytes. Consult original
 source URLs and their separate licenses. These are experimental rendering
 capability measurements, not complete live browsing, actual 486 performance,
 or proof of an 8 MiB runtime footprint.
+
+Reference isolation: browser automation uses JS internally, but website scripts
+are blocked by sanitization and a restrictive replay CSP. Each reference page
+runs in a separate process group, with a 60-second absolute watchdog and
+incrementally persisted results. The native i486 build and rendering run before
+the reference so a stuck reference cannot prevent native evidence.

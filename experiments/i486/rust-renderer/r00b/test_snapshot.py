@@ -28,6 +28,25 @@ class CaptureTest(unittest.TestCase):
             self.assertIn(name,(p/"sheet-00.css").read_text())
             self.assertNotIn("@import",(p/"sheet-00.css").read_text())
             self.assertEqual((p/(name+".bgra")).read_bytes()[8:12],bytes([45,30,15,128]))
+    def test_nested_wikipedia_link_preserved(self):
+        html=b'<html><head></head><body><main class="mw-parser-output"><p>Article</p></main></body></html>'
+        original=s.BeautifulSoup
+        def parse(*a,**kw):
+            soup=original(*a,**kw)
+            outer=soup.new_tag("link",attrs={"rel":"mw:PageProp"})
+            inner=soup.new_tag("link",attrs={"rel":"stylesheet","href":"style.css"})
+            outer.append(inner)
+            outer.append(soup.new_tag("span"))
+            soup.head.append(outer)
+            return soup
+        def fetch(url,*a):
+            if url.endswith("style.css"):return b'body{color:green}',url,"text/css"
+            return html,url,"text/html"
+        with tempfile.TemporaryDirectory() as d,patch.object(s,"fetch",fetch),patch.object(s,"BeautifulSoup",parse):
+            root=Path(d);m=s.snapshot({"id":"wiki","kind":"wiki","url":"https://en.wikipedia.org/wiki/Test"},root)
+            self.assertEqual(m["status"],"ready",m)
+            self.assertEqual(m["linked_sheets"],1)
+            self.assertIn("sheet-00.css",(root/"wiki/index.html").read_text())
     def test_smoke(self):
         with tempfile.TemporaryDirectory() as d:
             m=s.snapshot({"id":"smoke","kind":"synthetic"},Path(d))

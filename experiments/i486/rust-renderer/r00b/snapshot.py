@@ -15,7 +15,7 @@ LIMIT=256*1024
 MAX_DOWNLOAD=4*1024*1024
 TOTAL=48*1024*1024
 MAX_RES=240
-HOSTS={"en.wikipedia.org","upload.wikimedia.org","commons.wikimedia.org","meta.wikimedia.org","bits.wikimedia.org",
+HOSTS={"en.wikipedia.org","upload.wikimedia.org","thumb.wikimedia.org","commons.wikimedia.org","meta.wikimedia.org","bits.wikimedia.org",
        "csszengarden.com","www.csszengarden.com","fonts.googleapis.com","fonts.gstatic.com","use.typekit.net","p.typekit.net",
        "news.ycombinator.com","ycombinator.com","www.ycombinator.com","www.gutenberg.org","gutenberg.org"}
 session=requests.Session()
@@ -177,6 +177,7 @@ def snapshot(spec,root):
                 if el.parent is None or el.attrs is None:continue
                 om["inline_svg" if el.name=="svg" else "html_active"]+=1;el.decompose()
             for el in soup.find_all("meta"):
+                if el.attrs is None or el.parent is None:continue
                 if el.get("http-equiv","").lower() in ("refresh","content-security-policy"):el.decompose()
             # Prefix trim BEFORE asset collection: no downloads for removed nodes.
             removed=0
@@ -204,6 +205,10 @@ def snapshot(spec,root):
                 el.string=cap.css(str(el.string) if el.string is not None else el.get_text(),base)
             count=0;total=0
             for link in list(soup.find_all("link")):
+                # Wikipedia can contain malformed/nested body link tags.
+                # Removing a parent link must not destroy descendants.
+                if link.attrs is None or link.parent is None:continue
+                for child in list(link.contents):link.insert_before(child.extract())
                 rel=[str(v).lower() for v in link.get("rel",[])]
                 if "stylesheet" not in rel or "alternate" in rel:link.decompose();continue
                 href=urljoin(base,link.get("href",""))
