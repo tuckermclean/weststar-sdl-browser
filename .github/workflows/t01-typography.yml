@@ -26,12 +26,18 @@ jobs:
           ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
           path: stele
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: bc4c959ac50af769ca188a5f55a8466eb1a333f5
+          path: zen-source
+          persist-credentials: false
       - name: Install capture and Firefox tools
         run: |
           python3 -m venv "$RUNNER_TEMP/t01-venv"
           "$RUNNER_TEMP/t01-venv/bin/pip" install -r "$R00B/requirements.txt"
           "$RUNNER_TEMP/t01-venv/bin/python" -m playwright install --with-deps firefox
-          sudo apt-get install -y fonts-liberation
+          sudo apt-get install -y fonts-liberation php-cli
           mkdir -p out/t01/{corpus,gallery,binaries}
           "$RUNNER_TEMP/t01-venv/bin/python" "$T01/generate-fonts.py" out/t01
           cp out/t01/{atlas-manifest.json,font-license.txt} out/t01/gallery/
@@ -39,12 +45,16 @@ jobs:
       - name: Test offline snapshot transformations
         run: |
           "$RUNNER_TEMP/t01-venv/bin/python" "$R00B/test_snapshot.py"
+      - name: Test pinned Zen source routing
+        run: |
+          "$RUNNER_TEMP/t01-venv/bin/python" "$T01/test_pinned.py"
+          "$RUNNER_TEMP/t01-venv/bin/python" -c 'import runpy,sys; m=runpy.run_path(sys.argv[1]); z=m["ZenSource"](sys.argv[2],None); raw,_,_=z.fetch("https://csszengarden.com/213/"); css,_,_=z.fetch("https://csszengarden.com/213/213.css"); img,_,_=z.fetch("https://csszengarden.com/213/water.png"); assert raw and css and img.startswith(b"\x89PNG"); print("PASS official Zen HTML/CSS/PNG routing")' "$T01/snapshot-pinned.py" zen-source
       - name: Snapshot real HTML, CSS, images and fonts
         id: snapshot
         continue-on-error: true
         run: |
           set -o pipefail
-          timeout --kill-after=10s 15m "$RUNNER_TEMP/t01-venv/bin/python" "$R00B/snapshot.py" out/t01/corpus | tee out/t01/gallery/snapshot.log
+          timeout --kill-after=10s 15m "$RUNNER_TEMP/t01-venv/bin/python" "$T01/snapshot-pinned.py" out/t01/corpus zen-source | tee out/t01/gallery/snapshot.log
           "$RUNNER_TEMP/t01-venv/bin/python" "$T01/augment.py" out/t01/corpus
       - name: Build R00b control and T01 i486 candidate
         id: weststar

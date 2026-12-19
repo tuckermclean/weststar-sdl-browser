@@ -34,3 +34,17 @@ pixel MAE only as diagnostics. No whole-guest RAM or floppy-fit claim; optimize
 size after visual/behavioral improvement is demonstrated. Native image cache
 still uses host-decoded rasters as in R00b. Site-specific rendering failures
 must stay visible; do not alter a reference screenshot to improve the score.
+
+## T01a: reliable Zen Garden acquisition
+
+The first T01 run passed the i486 build, dependency audit, native and
+typography probes, but every live Zen Garden page timed out. Use the project's
+official repository at commit bc4c959ac50af769ca188a5f55a8466eb1a333f5 for
+these ten designs instead: the site's own PHP template and selected design,
+with its original checked-in CSS and image/font assets. The snapshot adapter
+maps only Zen Garden origins to the pinned source tree; other eligible hosts
+keep the original R00b acquisition rules. Manifest metadata identifies this
+as an upstream-source reconstruction, not a current live-site snapshot.
+External font services may still be unavailable; their failures are recorded.
+The smoke/typography/real-asset acceptance gate is unchanged. No renderer
+changes in T01a.
