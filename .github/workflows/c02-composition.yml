@@ -1,0 +1,130 @@
+name: C02 compositional layout investigation
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/c02-composition.yml'
+      - 'experiments/i486/rust-renderer/c02/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  composition:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      R00B: experiments/i486/rust-renderer/r00b
+      T01: experiments/i486/rust-renderer/t01
+      C02: experiments/i486/rust-renderer/c02
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: bc4c959ac50af769ca188a5f55a8466eb1a333f5
+          path: zen-source
+          persist-credentials: false
+      - name: Install reference and generate atlas
+        run: |
+          sudo apt-get install -y fonts-liberation php-cli
+          python3 -m venv "$RUNNER_TEMP/c02-venv"
+          "$RUNNER_TEMP/c02-venv/bin/pip" install -r "$R00B/requirements.txt"
+          "$RUNNER_TEMP/c02-venv/bin/python" -m playwright install --with-deps firefox
+          mkdir -p out/{c02/{corpus,results,binaries},t01}
+          "$RUNNER_TEMP/c02-venv/bin/python" "$T01/generate-fonts.py" out/t01
+          cp out/t01/{atlas-manifest.json,font-license.txt} out/c02/results/
+      - name: Generate independent composition fixtures and test diagnostics
+        id: generate
+        run: |
+          "$RUNNER_TEMP/c02-venv/bin/python" "$C02/test_trace.py"
+          "$RUNNER_TEMP/c02-venv/bin/python" "$C02/generate.py" out/c02/corpus
+      - name: Acquire four real replays (bounded, optional live Wikipedia)
+        id: snapshot
+        if: steps.generate.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p out/c02/real
+          # Pin and capture the local-source designs first, so live network
+          # failures cannot prevent Zen evidence from being collected.
+          timeout --kill-after=10s 4m "$RUNNER_TEMP/c02-venv/bin/python" "$T01/snapshot-pinned.py" out/c02/real zen-source --only zen-213 zen-214 zen-218 | tee out/c02/results/snapshot-zen.log || true
+          timeout --kill-after=10s 2m "$RUNNER_TEMP/c02-venv/bin/python" "$T01/snapshot-pinned.py" out/c02/real zen-source --only wikipedia-486 | tee out/c02/results/snapshot-wiki.log || true
+      - name: Merge snapshots and record provenance
+        id: merge
+        if: always() && steps.generate.outcome == 'success'
+        run: |
+          "$RUNNER_TEMP/c02-venv/bin/python" "$C02/merge.py" out/c02/corpus out/c02/real out/c02/results
+          cp out/c02/corpus/{cases,manifest}.json out/c02/results/
+      - name: Build identical T01 and separate trace-enabled i486 binaries
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$C02/build.sh" 2>&1 | tee out/c02/results/weststar-build.log
+          cp out/t01/weststar-worker out/c02/binaries/
+          cp out/c02/weststar-trace out/c02/binaries/
+      - name: Audit both i486-musl executables
+        id: audit
+        if: always() && steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for bin in out/c02/binaries/*; do
+            file "$bin"
+            readelf -h "$bin" | grep ELF32
+            readelf -h "$bin" | grep 'Intel 80386'
+            if readelf -l "$bin" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$bin" | grep -q NEEDED; then exit 1; fi
+          done
+          if grep -Ei 'lib(harfbuzz|freetype|fontconfig|fribidi|SDL|quickjs|cairo|pango|gtk|wamr|glib-2\.0)' out/t01/worker.map out/c02/trace.map; then exit 1; fi
+          sha256sum out/c02/binaries/* > out/c02/results/binaries.sha256
+          stat -c '%s %n' out/c02/binaries/* > out/c02/results/binaries-size.txt
+      - name: Offline Firefox geometry and screenshots
+        id: reference
+        if: always() && steps.merge.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout --kill-after=10s 9m "$RUNNER_TEMP/c02-venv/bin/python" "$C02/reference.py" out/c02/corpus out/c02/results | tee out/c02/results/reference.log
+      - name: Render actual i486 binaries without networking
+        id: native
+        if: always() && steps.merge.outcome == 'success' && steps.audit.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker build -t c02-native "$R00B"
+          timeout --kill-after=10s 15m docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --cap-drop ALL --security-opt=no-new-privileges --pids-limit 128 --memory 768m --cpus 2 \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/$C02/native.py:/test/native.py:ro" \
+            -v "$PWD/out/c02/corpus:/corpus:ro" \
+            -v "$PWD/out/c02/binaries:/binaries:ro" \
+            -v "$PWD/out/c02/results:/results:rw" \
+            c02-native python3 /test/native.py /corpus /binaries /results | tee out/c02/results/native.log
+      - name: Diagnose candidate failures and assemble gallery
+        id: score
+        if: always() && steps.merge.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/c02-venv/bin/python" "$C02/score.py" out/c02/corpus out/c02/results | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c02-composition
+          path: out/c02/results/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Final diagnostic harness acceptance (not conformance pass gate)
+        if: always()
+        run: |
+          test '${{ steps.generate.outcome }}' = success
+          test '${{ steps.merge.outcome }}' = success
+          test '${{ steps.build.outcome }}' = success
+          test '${{ steps.audit.outcome }}' = success
+          test '${{ steps.reference.outcome }}' = success
+          test '${{ steps.native.outcome }}' = success
+          test '${{ steps.score.outcome }}' = success
