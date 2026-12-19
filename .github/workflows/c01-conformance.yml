@@ -1,0 +1,151 @@
+name: C01 static web conformance
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/c01-conformance.yml'
+      - 'experiments/i486/rust-renderer/c01/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      R00B: experiments/i486/rust-renderer/r00b
+      T01: experiments/i486/rust-renderer/t01
+      C01: experiments/i486/rust-renderer/c01
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: web-platform-tests/wpt
+          ref: 59538cb103a2bfbd676a27ef806cc7ee7706107e
+          path: wpt-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /css/css-variables/variable-reference-01.html
+            /css/css-variables/support/color-green-ref.html
+            /css/css-variables/variable-reference-02.html
+            /css/css-variables/variable-reference-03.html
+            /css/css-variables/variable-reference-04.html
+            /css/css-conditional/at-media-001.html
+            /css/css-conditional/at-supports-001-ref.html
+            /css/css-conditional/at-media-002.html
+            /css/css-conditional/at-supports-001.html
+            /css/css-conditional/at-supports-002.html
+            /css/css-sizing/calc-margins-block.html
+            /css/reference/ref-filled-green-100px-square-only.html
+            /css/css-sizing/calc-margins-flex.html
+            /css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-001.html
+            /css/reference/ref-filled-green-200px-square.html
+            /css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-024.html
+            /css/reference/ref-filled-green-300px-square.html
+      - name: Install reference tools and generate T01 atlas
+        run: |
+          python3 -m venv "$RUNNER_TEMP/c01-venv"
+          "$RUNNER_TEMP/c01-venv/bin/pip" install -r "$R00B/requirements.txt"
+          "$RUNNER_TEMP/c01-venv/bin/python" -m playwright install --with-deps firefox
+          sudo apt-get install -y fonts-liberation
+          mkdir -p out/{c01/{corpus,results,binaries},t01}
+          "$RUNNER_TEMP/c01-venv/bin/python" "$T01/generate-fonts.py" out/t01
+          cp out/t01/{atlas-manifest.json,font-license.txt} out/c01/results/
+      - name: Test scoring and script-free corpus guards
+        run: |
+          "$RUNNER_TEMP/c01-venv/bin/python" "$C01/test_score.py"
+      - name: Generate C01 independent oracles and exact WPT pairs
+        id: generate
+        run: |
+          "$RUNNER_TEMP/c01-venv/bin/python" "$C01/generate.py" out/c01/corpus wpt-source
+          cp out/c01/corpus/{cases,manifest}.json out/c01/results/
+      - name: Build unchanged Weststar R00b and T01 i486-musl
+        id: weststar
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$T01/build-worker.sh" 2>&1 | tee out/c01/results/weststar-build.log
+          cp out/t01/weststar-worker out/c01/binaries/
+          cp out/r00b/weststar-worker out/c01/binaries/weststar-old
+      - name: Build unchanged pinned Stele i486-musl
+        id: stele
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/build-shell.sh 2>&1 | tee out/c01/results/stele-shell-build.log
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash experiments/i486/hybrid/h02/build.sh 2>&1 | tee out/c01/results/stele-control-build.log
+          cp out/h02/stele-control out/c01/binaries/stele
+      - name: Static target dependency audit
+        id: audit
+        if: always() && steps.weststar.outcome == 'success' && steps.stele.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for bin in out/c01/binaries/*; do
+            file "$bin"
+            readelf -h "$bin" | grep ELF32
+            readelf -h "$bin" | grep 'Intel 80386'
+            if readelf -l "$bin" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$bin" | grep -q NEEDED; then exit 1; fi
+          done
+          if grep -Ei 'lib(harfbuzz|freetype|fontconfig|fribidi|SDL|quickjs|cairo|pango|gtk|wamr|glib-2\.0)' out/t01/worker.map out/r00b/worker.map; then
+            echo forbidden native library; exit 1
+          fi
+          sha256sum out/c01/binaries/* > out/c01/results/binaries.sha256
+          stat -c '%s %n' out/c01/binaries/* > out/c01/results/binaries-size.txt
+      - name: Firefox validates all 138 documents with page scripting disabled
+        id: reference
+        if: always() && steps.generate.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout --kill-after=10s 8m "$RUNNER_TEMP/c01-venv/bin/python" "$C01/reference.py" out/c01/corpus out/c01/results | tee out/c01/results/reference.log
+      - name: Render actual i486 binaries with network disabled
+        id: native
+        if: always() && steps.generate.outcome == 'success' && steps.audit.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker build -t c01-native "$R00B"
+          timeout --kill-after=10s 20m docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --cap-drop ALL --security-opt=no-new-privileges --pids-limit 128 --memory 768m --cpus 2 \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/$C01/native.py:/test/native.py:ro" \
+            -v "$PWD/out/c01/corpus:/corpus:ro" \
+            -v "$PWD/out/c01/binaries:/binaries:ro" \
+            -v "$PWD/out/c01/results:/results:rw" \
+            c01-native python3 /test/native.py /corpus /binaries /results | tee out/c01/results/native.log
+      - name: Score validated fixtures and assemble gallery (failures are evidence)
+        id: score
+        if: always() && steps.generate.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/c01-venv/bin/python" "$C01/score.py" out/c01/corpus out/c01/results | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c01-conformance-baseline
+          path: out/c01/results/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Final harness acceptance (not a renderer pass threshold)
+        if: always()
+        run: |
+          test '${{ steps.generate.outcome }}' = success
+          test '${{ steps.weststar.outcome }}' = success
+          test '${{ steps.stele.outcome }}' = success
+          test '${{ steps.audit.outcome }}' = success
+          test '${{ steps.reference.outcome }}' = success
+          test '${{ steps.native.outcome }}' = success
+          test '${{ steps.score.outcome }}' = success

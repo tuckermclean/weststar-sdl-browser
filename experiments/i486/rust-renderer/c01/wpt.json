@@ -1,0 +1,65 @@
+{
+  "revision": "59538cb103a2bfbd676a27ef806cc7ee7706107e",
+  "tests": [
+    {
+      "path": "css/css-variables/variable-reference-01.html",
+      "group": "cascade",
+      "reference": "css/css-variables/support/color-green-ref.html"
+    },
+    {
+      "path": "css/css-variables/variable-reference-02.html",
+      "group": "cascade",
+      "reference": "css/css-variables/support/color-green-ref.html"
+    },
+    {
+      "path": "css/css-variables/variable-reference-03.html",
+      "group": "cascade",
+      "reference": "css/css-variables/support/color-green-ref.html"
+    },
+    {
+      "path": "css/css-variables/variable-reference-04.html",
+      "group": "cascade",
+      "reference": "css/css-variables/support/color-green-ref.html"
+    },
+    {
+      "path": "css/css-conditional/at-media-001.html",
+      "group": "responsive",
+      "reference": "css/css-conditional/at-supports-001-ref.html"
+    },
+    {
+      "path": "css/css-conditional/at-media-002.html",
+      "group": "responsive",
+      "reference": "css/css-conditional/at-supports-001-ref.html"
+    },
+    {
+      "path": "css/css-conditional/at-supports-001.html",
+      "group": "responsive",
+      "reference": "css/css-conditional/at-supports-001-ref.html"
+    },
+    {
+      "path": "css/css-conditional/at-supports-002.html",
+      "group": "responsive",
+      "reference": "css/css-conditional/at-supports-001-ref.html"
+    },
+    {
+      "path": "css/css-sizing/calc-margins-block.html",
+      "group": "box",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html"
+    },
+    {
+      "path": "css/css-sizing/calc-margins-flex.html",
+      "group": "flex",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html"
+    },
+    {
+      "path": "css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-001.html",
+      "group": "grid",
+      "reference": "css/reference/ref-filled-green-200px-square.html"
+    },
+    {
+      "path": "css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-024.html",
+      "group": "grid",
+      "reference": "css/reference/ref-filled-green-300px-square.html"
+    }
+  ]
+}
