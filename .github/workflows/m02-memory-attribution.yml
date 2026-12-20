@@ -1,0 +1,111 @@
+name: M02 live i486 memory attribution
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m02-memory-attribution.yml'
+      - 'experiments/i486/rust-renderer/m02/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-attribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      R00B: experiments/i486/rust-renderer/r00b
+      T01: experiments/i486/rust-renderer/t01
+      C02A: experiments/i486/rust-renderer/c02a
+      M01: experiments/i486/rust-renderer/m01
+      M02: experiments/i486/rust-renderer/m02
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: bc4c959ac50af769ca188a5f55a8466eb1a333f5
+          path: zen-source
+          persist-credentials: false
+      - name: Install host build and replay tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-user seabios e2fsprogs bc bison flex libelf-dev libssl-dev xz-utils fonts-liberation php-cli
+          python3 -m venv "$RUNNER_TEMP/m02-venv"
+          "$RUNNER_TEMP/m02-venv/bin/pip" install -r "$R00B/requirements.txt"
+          mkdir -p out/m02/{real,results} out/t01
+          "$RUNNER_TEMP/m02-venv/bin/python" "$T01/generate-fonts.py" out/t01
+      - name: Acquire identical bounded real replay sources
+        run: |
+          set -o pipefail
+          timeout --kill-after=10s 4m "$RUNNER_TEMP/m02-venv/bin/python" "$T01/snapshot-pinned.py" out/m02/real zen-source --only zen-213 zen-214 zen-218 | tee out/m02/results/snapshot-zen.log || true
+          timeout --kill-after=10s 2m "$RUNNER_TEMP/m02-venv/bin/python" "$T01/snapshot-pinned.py" out/m02/real zen-source --only wikipedia-486 | tee out/m02/results/snapshot-wiki.log || true
+          "$RUNNER_TEMP/m02-venv/bin/python" "$M01/prepare.py" out/m02 out/m02/real
+      - name: Build stock, stage-only, and instrumented C02a executables
+        run: |
+          set -o pipefail
+          gcc -O2 -DM02_LIBC_ONLY -Wall -Wextra -Wno-misleading-indentation -Werror -c "$M02/profile.c" -o /tmp/m02-profile.o
+          gcc -O0 -DM02_LIBC_ONLY -fno-builtin "$M02/probe.c" /tmp/m02-profile.o -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=strdup,--wrap=strndup -o /tmp/m02-probe
+          /tmp/m02-probe 2>&1 | tee out/m02/results/probe-host.log
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash -c '
+            set -e
+            bash "$1/build.sh"
+            cross=${CROSS_COMPILE:-i486-linux-musl-}
+            "${cross}gcc" -Os -Wall -Wextra -Werror -march=i486 -mtune=i486 -mno-mmx -mno-sse -mno-sse2 -mfpmath=387 -static -no-pie "$2/guest.c" -o out/m02/rootfs/init
+            "${cross}strip" --strip-all out/m02/rootfs/init
+          ' _ "$M02" "$M01" 2>&1 | tee out/m02/results/build.log
+          qemu-i386 -cpu 486 out/m02/probe 2>&1 | tee out/m02/results/probe-i486.log
+          grep -qx M02_PROBE_OK out/m02/results/probe-i486.log
+          cmp out/c02a/binaries/weststar-cache out/m02/rootfs/binaries/weststar-cache
+          for f in out/m02/rootfs/{init,binaries/*}; do
+            file "$f"
+            readelf -h "$f" | grep ELF32
+            readelf -h "$f" | grep 'Intel 80386'
+            if readelf -l "$f" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$f" | grep -q NEEDED; then exit 1; fi
+          done
+          sha256sum out/m02/rootfs/{init,binaries/*} > out/m02/results/binaries.sha256
+          stat -c '%s %n' out/m02/rootfs/{init,binaries/*} > out/m02/results/binaries-size.txt
+      - name: Restore pinned 486 measurement kernel
+        id: kernel-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/m01/kernel/arch/x86/boot/bzImage
+            out/m01/kernel/.config
+            out/m01/kernel/source.sha256
+          key: m01-linux-6.12-i486-${{ runner.os }}-${{ hashFiles('experiments/i486/rust-renderer/m01/kernel.sh') }}
+      - name: Build a minimal real Linux 6.12 i486 kernel
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          mkdir -p out/m01/kernel
+          curl --retry 3 --max-time 180 -fLsS https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz -o linux-6.12.tar.xz
+          curl --retry 3 --max-time 60 -fLsS https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc -o kernel-sha256sums.asc
+          grep -E '[[:space:]]+linux-6\.12\.tar\.xz$' kernel-sha256sums.asc > out/m01/kernel/source.sha256
+          sha256sum -c out/m01/kernel/source.sha256
+          tar -xf linux-6.12.tar.xz
+          bash "$M01/kernel.sh" linux-6.12 out/m01/kernel 2>&1 | tee out/m02/results/kernel-build.log
+      - name: Record guest kernel provenance
+        run: |
+          cp out/m01/kernel/.config out/m02/results/kernel.config
+          cp out/m01/kernel/source.sha256 out/m02/results/kernel-source.sha256
+          sha256sum out/m01/kernel/arch/x86/boot/bzImage > out/m02/results/kernel-image.sha256
+      - name: Profile in actual roomy 128 MiB 486 Linux guest
+        run: |
+          "$RUNNER_TEMP/m02-venv/bin/python" "$M02/measure.py" out/m02 out/m01/kernel/arch/x86/boot/bzImage
+      - name: Validate guest memory measurements and exact rendered pixels
+        if: always()
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m02-venv/bin/python" "$M02/score.py" out/m02 | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m02-memory-attribution
+          path: out/m02/results/
+          if-no-files-found: warn
+          retention-days: 90
+
