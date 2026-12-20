@@ -1,0 +1,157 @@
+name: M05 retained document memory audit
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m05-retained-memory.yml'
+      - 'experiments/i486/rust-renderer/m05/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retained-memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      R00B: experiments/i486/rust-renderer/r00b
+      T01: experiments/i486/rust-renderer/t01
+      C02A: experiments/i486/rust-renderer/c02a
+      M01: experiments/i486/rust-renderer/m01
+      M03: experiments/i486/rust-renderer/m03
+      M03C: experiments/i486/rust-renderer/m03c
+      M04: experiments/i486/rust-renderer/m04
+      M04B: experiments/i486/rust-renderer/m04b
+      M05: experiments/i486/rust-renderer/m05
+      C01: experiments/i486/rust-renderer/c01
+      C02: experiments/i486/rust-renderer/c02
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: web-platform-tests/wpt
+          ref: 59538cb103a2bfbd676a27ef806cc7ee7706107e
+          path: wpt-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /css/css-variables/variable-reference-01.html
+            /css/css-variables/support/color-green-ref.html
+            /css/css-variables/variable-reference-02.html
+            /css/css-variables/variable-reference-03.html
+            /css/css-variables/variable-reference-04.html
+            /css/css-conditional/at-media-001.html
+            /css/css-conditional/at-supports-001-ref.html
+            /css/css-conditional/at-media-002.html
+            /css/css-conditional/at-supports-001.html
+            /css/css-conditional/at-supports-002.html
+            /css/css-sizing/calc-margins-block.html
+            /css/reference/ref-filled-green-100px-square-only.html
+            /css/css-sizing/calc-margins-flex.html
+            /css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-001.html
+            /css/reference/ref-filled-green-200px-square.html
+            /css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-024.html
+            /css/reference/ref-filled-green-300px-square.html
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: bc4c959ac50af769ca188a5f55a8466eb1a333f5
+          path: zen-source
+          persist-credentials: false
+      - name: Install host build and replay tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-user seabios e2fsprogs bc bison flex libelf-dev libssl-dev xz-utils fonts-liberation php-cli
+          python3 -m venv "$RUNNER_TEMP/m05-venv"
+          "$RUNNER_TEMP/m05-venv/bin/pip" install -r "$R00B/requirements.txt"
+          mkdir -p out/m05/{real,results} out/t01
+          "$RUNNER_TEMP/m05-venv/bin/python" "$T01/generate-fonts.py" out/t01
+      - name: Acquire identical bounded real replay sources
+        run: |
+          set -o pipefail
+          timeout --kill-after=10s 4m "$RUNNER_TEMP/m05-venv/bin/python" "$T01/snapshot-pinned.py" out/m05/real zen-source --only zen-213 zen-214 zen-218 | tee out/m05/results/snapshot-zen.log || true
+          timeout --kill-after=10s 2m "$RUNNER_TEMP/m05-venv/bin/python" "$T01/snapshot-pinned.py" out/m05/real zen-source --only wikipedia-486 | tee out/m05/results/snapshot-wiki.log || true
+          "$RUNNER_TEMP/m05-venv/bin/python" "$M01/prepare.py" out/m05 out/m05/real
+      - name: Add sharing and copy-on-write specimens
+        run: |
+          "$RUNNER_TEMP/m05-venv/bin/python" "$M03/fixtures.py" out/m05
+      - name: Generate unchanged C01 C02 and C02a regression inputs
+        run: |
+          "$RUNNER_TEMP/m05-venv/bin/python" "$C01/generate.py" out/m05/c01 wpt-source
+          "$RUNNER_TEMP/m05-venv/bin/python" "$C02/generate.py" out/m05/c02
+          "$RUNNER_TEMP/m05-venv/bin/python" "$C02A/generate.py" out/m05/regression-corpus out/m05/c01 out/m05/c02 out/m05/extra out/m05/real
+      - name: Add strip boundary specimens
+        run: |
+          "$RUNNER_TEMP/m05-venv/bin/python" "$M03C/fixtures.py" out/m05
+      - name: Build M04b control and M05 diagnostic siblings
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash -c '
+            set -e
+            bash "$1/build.sh"
+            cross=${CROSS_COMPILE:-i486-linux-musl-}
+            "${cross}gcc" -Os -Wall -Wextra -Werror -march=i486 -mtune=i486 -mno-mmx -mno-sse -mno-sse2 -mfpmath=387 -static -no-pie out/m05/guest.c -o out/m05/rootfs/init
+            "${cross}strip" --strip-all out/m05/rootfs/init
+          ' _ "$M05" "$M01" 2>&1 | tee out/m05/results/build.log
+          cmp out/m04b/rootfs/binaries/weststar-session out/m05/rootfs/binaries/weststar-session
+          for f in out/m05/rootfs/{init,binaries/*} out/m05/probe out/m03b/probe out/m03/{probe,document-probe}; do
+            file "$f"
+            readelf -h "$f" | grep ELF32
+            readelf -h "$f" | grep 'Intel 80386'
+            if readelf -l "$f" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$f" | grep -q NEEDED; then exit 1; fi
+          done
+          sha256sum out/m05/rootfs/{init,binaries/*} > out/m05/results/binaries.sha256
+          stat -c '%s %n' out/m05/rootfs/{init,binaries/*} > out/m05/results/binaries-size.txt
+          qemu-i386 -cpu 486 out/m03/probe 2>&1 | tee out/m05/results/m03-probe.log
+          grep -qx M03_PROBE_OK out/m05/results/m03-probe.log
+          qemu-i386 -cpu 486 out/m03b/probe 2>&1 | tee out/m05/results/probe.log
+          grep -qx M03B_PROBE_OK out/m05/results/probe.log
+          qemu-i386 -cpu 486 out/m03/document-probe 2>&1 | tee out/m05/results/document-probe.log
+          (cd out/m04b && qemu-i386 -cpu 486 ./probe) 2>&1 | tee out/m05/results/mmap-probe.log
+          grep -qx M04B_PROBE_OK out/m05/results/mmap-probe.log
+          qemu-i386 -cpu 486 out/m05/probe 2>&1 | tee out/m05/results/m05-probe.log
+          grep -qx M02_PROBE_OK out/m05/results/m05-probe.log
+          grep -qx M05_PROBE_OK out/m05/results/m05-probe.log
+      - name: Restore pinned 486 measurement kernel
+        id: kernel-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/m01/kernel/arch/x86/boot/bzImage
+            out/m01/kernel/.config
+            out/m01/kernel/source.sha256
+          key: m01-linux-6.12-i486-${{ runner.os }}-${{ hashFiles('experiments/i486/rust-renderer/m01/kernel.sh') }}
+      - name: Build a minimal real Linux 6.12 i486 kernel
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          mkdir -p out/m01/kernel
+          curl --retry 3 --max-time 180 -fLsS https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz -o linux-6.12.tar.xz
+          curl --retry 3 --max-time 60 -fLsS https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc -o kernel-sha256sums.asc
+          grep -E '[[:space:]]+linux-6\.12\.tar\.xz$' kernel-sha256sums.asc > out/m01/kernel/source.sha256
+          sha256sum -c out/m01/kernel/source.sha256
+          tar -xf linux-6.12.tar.xz
+          bash "$M01/kernel.sh" linux-6.12 out/m01/kernel 2>&1 | tee out/m05/results/kernel-build.log
+      - name: Record guest kernel provenance
+        run: |
+          cp out/m01/kernel/.config out/m05/results/kernel.config
+          cp out/m01/kernel/source.sha256 out/m05/results/kernel-source.sha256
+          sha256sum out/m01/kernel/arch/x86/boot/bzImage > out/m05/results/kernel-image.sha256
+      - name: Measure retained state in separate 128 MiB guests
+        run: |
+          "$RUNNER_TEMP/m05-venv/bin/python" "$M05/measure.py" out/m05 out/m01/kernel/arch/x86/boot/bzImage
+      - name: Validate attribution and exact diagnostic CRC parity
+        if: always()
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m05-venv/bin/python" "$M05/score.py" out/m05 | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m05-retained-memory
+          path: out/m05/results/
+          if-no-files-found: warn
+          retention-days: 90
