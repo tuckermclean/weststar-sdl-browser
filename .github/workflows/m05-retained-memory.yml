@@ -110,7 +110,10 @@ jobs:
           qemu-i386 -cpu 486 out/m03b/probe 2>&1 | tee out/m05/results/probe.log
           grep -qx M03B_PROBE_OK out/m05/results/probe.log
           qemu-i386 -cpu 486 out/m03/document-probe 2>&1 | tee out/m05/results/document-probe.log
-          # M04b output is Docker-owned here; the probe requires a writable cwd.\n          probe_dir=$(mktemp -d "$RUNNER_TEMP/m04b-probe.XXXXXX")\n          (cd "$probe_dir" && qemu-i386 -cpu 486 "$GITHUB_WORKSPACE/out/m04b/probe") 2>&1 | tee out/m05/results/mmap-probe.log\n          rmdir "$probe_dir"
+          # M04b output is Docker-owned here; the probe requires a writable cwd.
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/m04b-probe.XXXXXX")
+          (cd "$probe_dir" && qemu-i386 -cpu 486 "$GITHUB_WORKSPACE/out/m04b/probe") 2>&1 | tee out/m05/results/mmap-probe.log
+          rmdir "$probe_dir"
           grep -qx M04B_PROBE_OK out/m05/results/mmap-probe.log
           qemu-i386 -cpu 486 out/m05/probe 2>&1 | tee out/m05/results/m05-probe.log
           grep -qx M02_PROBE_OK out/m05/results/m05-probe.log
