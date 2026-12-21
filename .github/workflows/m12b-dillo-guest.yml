@@ -1,0 +1,85 @@
+name: M12B Dillo guest boot retry
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m12b-dillo-guest.yml'
+      - 'experiments/i486/rust-renderer/m12b/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  M12B: experiments/i486/rust-renderer/m12b
+  BASE_RUN: '50819844134'
+jobs:
+  guest-retry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reuse the successful i486 build and its exact normal-resource corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: ${{ env.BASE_RUN }}
+          github-token: ${{ github.token }}
+          path: out/m12b/inputs/
+      - name: Retrieve cross-build evidence and original resolved kernel config
+        uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-dillo
+          run-id: ${{ env.BASE_RUN }}
+          github-token: ${{ github.token }}
+          path: out/m12b/original/
+      - name: Install kernel and QEMU tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential bc bison flex libelf-dev libssl-dev xz-utils qemu-system-x86 seabios e2fsprogs imagemagick
+          mkdir -p out/m12b/{kernel,results}
+          cp out/m12b/original/target-{size.json,size-summary.txt,version.txt} out/m12b/results/
+          cp out/m12b/original/kernel-source.sha256 out/m12b/results/
+          sha256sum out/m12b/inputs/target/guest.ext2 out/m12b/inputs/kernel/arch/x86/boot/bzImage | tee out/m12b/results/original-inputs.sha256
+          grep -qx '# CONFIG_BINFMT_SCRIPT is not set' out/m12b/original/kernel.config
+      - name: Rebuild only Linux 6.12 with the shebang handler
+        run: |
+          set -o pipefail
+          curl --retry 3 --max-time 180 -fsSL https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz -o linux-6.12.tar.xz
+          sha256sum -c out/m12b/original/kernel-source.sha256
+          tar -xf linux-6.12.tar.xz
+          bash "$M12B/kernel.sh" linux-6.12 out/m12b/kernel out/m12b/original/kernel.config | tee out/m12b/results/kernel-build.log
+          cp out/m12b/kernel/.config out/m12b/results/kernel.config
+          cp out/m12b/kernel/config.diff out/m12b/results/kernel-config.diff
+          sha256sum out/m12b/kernel/arch/x86/boot/bzImage > out/m12b/results/kernel-image.sha256
+      - name: Verify Dillo visually on i486 and bracket no-swap memory requirements
+        run: |
+          python3 "$M12B/guest.py" out/m12b/kernel/arch/x86/boot/bzImage out/m12b/inputs/target/guest.ext2 out/m12b/results
+      - name: Summarize available measurements, including failures
+        if: always()
+        run: |
+          if test -f out/m12b/results/target-size-summary.txt; then
+            echo '### Already verified target ELF footprint' >> "$GITHUB_STEP_SUMMARY"
+            cat out/m12b/results/target-size-summary.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if test -f out/m12b/results/guest-summary.json; then
+            echo '### QEMU compatibility and visual smoke (not historical timing)' >> "$GITHUB_STEP_SUMMARY"
+            cat out/m12b/results/guest-summary.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m12b-i486-dillo
+          path: out/m12b/results/
+          retention-days: 90
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m12b-i486-boot-inputs
+          path: |
+            out/m12b/inputs/target/guest.ext2
+            out/m12b/kernel/arch/x86/boot/bzImage
+          retention-days: 7
+          if-no-files-found: warn
