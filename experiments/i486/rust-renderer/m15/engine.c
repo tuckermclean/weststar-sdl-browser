@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#include "engine.h"
+#include "../m14/engine.h" /* Explicit browser ABI, not Weststar's engine.h. */
 #include "html.h"
 #include "css.h"
 #include "layout.h"
