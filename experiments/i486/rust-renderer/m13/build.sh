@@ -61,9 +61,20 @@ GCC_EH="$("${CROSS}gcc" -print-file-name=libgcc_eh.a)"
 mkdir -p /tmp/unwindshim
 ln -sf "$GCC_EH" /tmp/unwindshim/libunwind.a
 export RUSTFLAGS="-L /tmp/unwindshim -Zunstable-options -Cpanic=immediate-abort"
+# rustc emits -Bdynamic late in its linker command even for this static target.
+# Pass explicit archive paths for the C object's late dependencies; do not
+# let an appended -lc accidentally select musl's libc.so.
+LIBC_A="$("$CC" -print-file-name=libc.a)"
+LIBM_A="$("$CC" -print-file-name=libm.a)"
+LIBGCC_A="$("$CC" -print-libgcc-file-name)"
+for archive in "$LIBC_A" "$LIBM_A" "$LIBGCC_A"; do
+  [[ "$archive" = /* && -f "$archive" && "$archive" = *.a ]]
+  printf 'M13 static link archive: %s\n' "$archive"
+done
 cargo rustc --release --offline --locked --config vendor/cargo-config.toml --bin m13 \
   --target targets/i486-monolith-linux-musl.json -Zbuild-std=std,panic_abort -Zjson-target-spec -- \
-  -C "link-arg=$root/$p/engine.o" -C link-arg=-lm -C link-arg=-lc -C link-arg=-lgcc \
+  -C "link-arg=$root/$p/engine.o" -C link-arg=-Wl,--start-group \
+  -C "link-arg=$LIBM_A" -C "link-arg=$LIBC_A" -C "link-arg=$LIBGCC_A" -C link-arg=-Wl,--end-group \
   -C "link-arg=-Wl,-Map,$root/$p/results/combined.map"
 cp target/i486-monolith-linux-musl/release/m13 "$root/$p/stele-weststar"
 cd "$root"
