@@ -1,0 +1,120 @@
+name: M13A2 native bitmap fonts and browser fallbacks
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m13a2-bitmap-fallbacks.yml'
+      - 'experiments/i486/rust-renderer/m13a2/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      M13: experiments/i486/rust-renderer/m13a2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - name: Host tools and unchanged M11 font input
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf
+          mkdir -p out/m13a2/results out/t01
+          python3 experiments/i486/rust-renderer/t01/generate-fonts.py out/t01
+          python3 "$M13/test-import.py"
+          python3 "$M13/bitmap-import.py" out/m13a2/fonts
+          cp out/m13a2/fonts/{atlas-manifest.json,*-copyright.txt} out/m13a2/results/
+      - name: Recover exact normal replay from the successful Dillo build
+        uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: '50819844134'
+          github-token: ${{ github.token }}
+          path: out/m13a2/m12/
+      - name: Recover last successful M13A executable as the red control
+        uses: actions/download-artifact@v4
+        with:
+          name: m13-static-stele
+          run-id: '50852740706'
+          github-token: ${{ github.token }}
+          path: out/m13a2/old/
+      - name: Extract replay files read-only
+        run: |
+          debugfs -R 'rdump /corpus out/m13a2' out/m13a2/m12/target/guest.ext2
+          for case in simple wikipedia-486 zen-214 flex-grid; do
+            test -s "out/m13a2/corpus/$case/index.html"
+          done
+          test -z "$(find out/m13a2/corpus -name '*.bgra' -print)"
+          find out/m13a2/corpus -type f -print0 | sort -z | xargs -0 sha256sum > out/m13a2/results/replay-sha256.txt
+      - name: Link retained M11 C into pinned Stele Rust shell
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$M13/build.sh" 2>&1 | tee out/m13a2/results/build.log
+      - name: Restore generated file ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" out/m13a2
+      - name: Audit one static i486 ELF for each sibling and price the font change
+        run: |
+          set -euo pipefail
+          p=out/m13a2
+          for f in "$p/stele-control" "$p/stele-bitmap";do
+            file "$f"
+            readelf -h "$f" | grep ELF32
+            readelf -h "$f" | grep 'Intel 80386'
+            if readelf -l "$f" | grep -q INTERP;then exit 1;fi
+            if readelf -d "$f" | grep -q NEEDED;then exit 1;fi
+            qemu-i386 -cpu 486 "$f" --help
+          done
+          sha256sum "$p"/stele-{control,bitmap} "$p/results/m11-control" | tee "$p/results/binaries.sha256"
+          stat -c '%s %n' "$p"/stele-{control,bitmap} "$p/results/m11-control" | tee "$p/results/sizes.txt"
+          cat "$p/results/sizes.txt" >> "$GITHUB_STEP_SUMMARY"
+          chmod +x "$p/old/stele-weststar"
+      - name: Show original SVG crash and verify fallback, navigation and font specimen
+        run: |
+          set -o pipefail
+          ulimit -c 0
+          python3 "$M13/test.py" . out/m13a2/old/stele-weststar out/m13a2/stele-control out/m13a2/stele-bitmap out/m13a2/results/ab | tee out/m13a2/results/ab.log
+      - name: Re-run unchanged M13 pixel parity and network gate on robust control
+        run: |
+          set -o pipefail
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- python3 experiments/i486/rust-renderer/m13/test.py out/m13a2/corpus out/m13a2/stele-control out/m13a2/results/m11-control out/m13a2/results/control
+          ' _ "$(id -un)" | tee out/m13a2/results/control.log
+      - name: Run corresponding functional tests and real replay on native bitmap candidate
+        run: |
+          set -o pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          s = Path("experiments/i486/rust-renderer/m13/test.py").read_text()
+          a='assert rest[:800*480*3]==read_rgb(dest/"3-0.png"),"M11 pixel parity failed on inline CSS fixture"'
+          assert s.count(a)==1
+          s=s.replace(a,'assert rest[:800*480*3]!=read_rgb(dest/"3-0.png"),"native font candidate did not change fixture"')
+          s=s.replace("re-open, pixel parity","re-open, intentional font pixel delta")
+          Path("out/m13a2/test-bitmap.py").write_text(s)
+          PY
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- python3 out/m13a2/test-bitmap.py out/m13a2/corpus out/m13a2/stele-bitmap out/m13a2/results/m11-control out/m13a2/results/bitmap
+          ' _ "$(id -un)" | tee out/m13a2/results/bitmap.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m13a2-bitmap-fallbacks
+          path: |
+            out/m13a2/results/
+            out/m13a2/stele-control
+            out/m13a2/stele-bitmap
+          if-no-files-found: warn
+          retention-days: 90
