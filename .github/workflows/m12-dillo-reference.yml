@@ -1,0 +1,166 @@
+name: M12 Dillo reference baseline
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m12-dillo-reference.yml'
+      - 'experiments/i486/rust-renderer/m12/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  M12: experiments/i486/rust-renderer/m12
+  T01: experiments/i486/rust-renderer/t01
+  R00B: experiments/i486/rust-renderer/r00b
+jobs:
+  corpus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: bc4c959ac50af769ca188a5f55a8466eb1a333f5
+          path: zen-source
+          persist-credentials: false
+      - name: Prepare bounded normal resource replay
+        run: |
+          set -o pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends php-cli fonts-liberation
+          python3 -m venv "$RUNNER_TEMP/m12-python"
+          "$RUNNER_TEMP/m12-python/bin/pip" install -r "$R00B/requirements.txt"
+          mkdir -p out/m12/{real,corpus,evidence}
+          python3 "$M12/test_local.py"
+          timeout --kill-after=10s 4m "$RUNNER_TEMP/m12-python/bin/python" "$T01/snapshot-pinned.py" out/m12/real zen-source --only zen-214 wikipedia-486 | tee out/m12/evidence/snapshot.log
+          python3 "$M12/corpus.py" out/m12/real out/m12/corpus out/m12/evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m12-normal-replay
+          path: out/m12/corpus/
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m12-corpus-provenance
+          path: out/m12/evidence/
+          retention-days: 90
+  native-dillo:
+    needs: corpus
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: m12-normal-replay
+          path: out/m12/corpus
+      - name: Install native calibration dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libfltk1.3-dev libjpeg-dev libpng-dev zlib1g-dev libssl-dev libxft-dev libfontconfig1-dev libx11-dev libxinerama-dev libxcursor-dev libxfixes-dev libxrender-dev libxext-dev libxi-dev xvfb xauth xdotool fonts-dejavu-core fonts-liberation
+          python3 -m venv "$RUNNER_TEMP/m12-python"
+          "$RUNNER_TEMP/m12-python/bin/pip" install -r "$R00B/requirements.txt"
+          "$RUNNER_TEMP/m12-python/bin/playwright" install --with-deps chromium
+          mkdir -p out/m12/native
+      - name: Build pinned Dillo and inventory stripped closure
+        run: |
+          bash "$M12/native.sh" out/m12/native
+          python3 "$M12/size.py" out/m12/native/install out/m12/native/results/host-size.json
+      - name: Observe host-only visual response and JS-off reference in network namespace
+        run: |
+          set -o pipefail
+          sudo unshare --net bash -c 'ip link set lo up; exec runuser -u "$1" -- "${@:2}"' _ "$(id -un)" xvfb-run -a -s "-screen 0 800x480x24 -nolisten tcp"             "$RUNNER_TEMP/m12-python/bin/python" "$M12/benchmark.py" out/m12/corpus out/m12/native/install out/m12/native/results
+          cat out/m12/native/results/host-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m12-native-dillo
+          path: out/m12/native/results/
+          retention-days: 90
+  i486-dillo:
+    needs: corpus
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: buildroot/buildroot
+          ref: d5180309b1b66ef3b8eaccca70ad69be8e0729a1
+          path: buildroot-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: m12-normal-replay
+          path: out/m12/corpus
+      - name: Install host cross-build and emulator tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential bc bison flex libelf-dev libssl-dev cpio rsync file wget unzip patch perl python3 gawk texinfo libncurses-dev xz-utils qemu-system-x86 qemu-user seabios e2fsprogs imagemagick
+          mkdir -p out/m12/target/results out/m12/kernel
+      - name: Restore dedicated Buildroot downloads
+        uses: actions/cache@v4
+        with:
+          path: buildroot-source/dl
+          key: m12-buildroot-2026.08-i486-dl-v1
+      - name: Cross-build Dillo 3.3.0, Xvfb and an actual i486 musl target
+        run: |
+          bash "$M12/cross.sh" buildroot-source out/m12/target
+      - name: Build Linux 6.12 i486 measurement kernel with guest networking and IPC
+        run: |
+          set -o pipefail
+          curl --retry 3 --max-time 180 -fsSL https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz -o linux-6.12.tar.xz
+          curl --retry 3 --max-time 60 -fsSL https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc -o kernel-sha256sums.asc
+          grep -E '[[:space:]]+linux-6\.12\.tar\.xz$' kernel-sha256sums.asc > out/m12/target/results/kernel-source.sha256
+          sha256sum -c out/m12/target/results/kernel-source.sha256
+          tar -xf linux-6.12.tar.xz
+          bash "$M12/kernel.sh" linux-6.12 out/m12/kernel | tee out/m12/target/results/kernel-build.log
+          cp out/m12/kernel/.config out/m12/target/results/kernel.config
+          sha256sum out/m12/kernel/arch/x86/boot/bzImage > out/m12/target/results/kernel-image.sha256
+      - name: Create normal-resource guest disk
+        run: |
+          mkdir -p out/m12/guest-root
+          sudo tar -xf out/m12/target/buildroot/images/rootfs.tar -C out/m12/guest-root
+          sudo cp -a out/m12/corpus out/m12/guest-root/corpus
+          sudo install -m 0755 "$M12/guest-init.sh" out/m12/guest-root/m12-init
+          sudo mkdir -p out/m12/guest-root/results
+          truncate -s 256M out/m12/target/guest.ext2
+          sudo mke2fs -q -F -t ext2 -d out/m12/guest-root out/m12/target/guest.ext2
+          sudo chown "$(id -u):$(id -g)" out/m12/target/guest.ext2
+      - name: Guest CPU compatibility, rendering and 64/16 MiB feasibility
+        run: |
+          python3 "$M12/guest.py" out/m12/kernel/arch/x86/boot/bzImage out/m12/target/guest.ext2 out/m12/target/results
+          echo '### Host-paced QEMU guest feasibility (not physical timing)' >> "$GITHUB_STEP_SUMMARY"
+          cat out/m12/target/results/guest-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve build tail and size result even if later steps fail
+        if: always()
+        run: |
+          if [ -f out/m12/target/buildroot-build.log ]; then tail -n 250 out/m12/target/buildroot-build.log > out/m12/target/results/buildroot-tail.log; fi
+          if [ -f out/m12/target/results/target-size-summary.txt ]; then
+            echo '### i486 stripped Dillo size' >> "$GITHUB_STEP_SUMMARY"
+            cat out/m12/target/results/target-size-summary.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m12-i486-dillo
+          path: out/m12/target/results/
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m12-i486-boot-inputs
+          path: |
+            out/m12/target/guest.ext2
+            out/m12/kernel/arch/x86/boot/bzImage
+          retention-days: 7
+          if-no-files-found: ignore
