@@ -20,7 +20,8 @@ def after(anchor,phase,frame=-1,band=-1,first=False):
     if first:call='if(frame==0)'+call
     s=s.replace(anchor,anchor+'\n'+indent+call)
 assert s.count('#include "html.h"')==1
-s=s.replace('#include "html.h"','#include "html.h"\n#include "trace.h"')
+declaration='extern void m10_mark(const char *, int, int);'
+s=s.replace('#include "html.h"','#include "html.h"\n'+declaration)
 # Per request and per sheet (inline styles too).
 before('    CHECK(printf("CSS ")>0);hex(href);CHECK(puts("")>=0);CHECK(!fflush(stdout));','css_fetch')
 before('    ns_css_stylesheet *sh=ns_css_stylesheet_parse(css,-1);','css_parse')
@@ -46,10 +47,10 @@ after('            gfx_destroy(g);gfx_surface_destroy(surface);','band_release',
 before('        CHECK(printf("IDLE %u %d\\n",frame,scroll)>0);','idle','(int)frame')
 before('    ns_box_free(root);g_hash_table_destroy(styles);ns_node_free(doc);ns_css_stylesheet_cache_drop();','cleanup')
 after('    ns_box_free(root);g_hash_table_destroy(styles);ns_node_free(doc);ns_css_stylesheet_cache_drop();','done')
-# All changes are standalone calls/one include, not replacements.
+# All changes are standalone calls/one declaration, not replacements.
 # Preserve blank lines: the regex above must not consume preceding newlines.
 stripped=re.sub(r'(?m)^[ \t]*(?:if\(frame==0\))?m10_mark\([^\n]+\);\n','',s)
-stripped=stripped.replace('#include "trace.h"\n','')
+stripped=stripped.replace(declaration+'\n','')
 assert stripped==original,'non-diagnostic worker drift'
 dst.write_text(s)
-print(f'M10 worker verified: {s.count("m10_mark(")} standalone instrumentation sites')
+print(f'M10 worker verified: {s.count("m10_mark(")-1} standalone instrumentation sites')
