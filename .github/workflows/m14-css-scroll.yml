@@ -1,0 +1,116 @@
+name: M14 CSS imports and incremental scrolling
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m14-css-scroll.yml'
+      - 'experiments/i486/rust-renderer/m14/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      M14: experiments/i486/rust-renderer/m14
+      FONTS: experiments/i486/rust-renderer/m13a2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: master
+          path: zen-source
+          persist-credentials: false
+          sparse-checkout: |
+            001
+            005
+            100
+            150
+            200
+            214
+            215
+            216
+            217
+            218
+            219
+            220
+            221
+      - name: Host tools and accepted bitmap font input
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf
+          mkdir -p out/m14/results out/t01
+          python3 experiments/i486/rust-renderer/t01/generate-fonts.py out/t01
+          python3 "$FONTS/test-import.py"
+          python3 "$FONTS/bitmap-import.py" out/m14/fonts
+          cp out/m14/fonts/{atlas-manifest.json,*-copyright.txt} out/m14/results/
+          git -C zen-source rev-parse HEAD | tee out/m14/results/zen-source-commit.txt
+      - name: Recover exact normal replay from successful Dillo build
+        uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: '50819844134'
+          github-token: ${{ github.token }}
+          path: out/m14/m12/
+      - name: Recover accepted M13A2 bitmap baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: m13a2-bitmap-fallbacks
+          run-id: '50872446261'
+          github-token: ${{ github.token }}
+          path: out/m14/old/
+      - name: Extract real replay files read-only
+        run: |
+          debugfs -R 'rdump /corpus out/m14' out/m14/m12/target/guest.ext2
+          for case in simple wikipedia-486 zen-214 flex-grid; do test -s "out/m14/corpus/$case/index.html"; done
+          test -z "$(find out/m14/corpus -name '*.bgra' -print)"
+          find out/m14/corpus -type f -print0 | sort -z | xargs -0 sha256sum > out/m14/results/replay-sha256.txt
+          chmod +x out/m14/old/stele-bitmap
+      - name: Link retained M11 C into pinned Stele Rust shell
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$M14/build.sh" 2>&1 | tee out/m14/results/build.log
+      - name: Restore generated file ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" out/m14
+      - name: Audit static i486 ELF and binary delta
+        run: |
+          set -euo pipefail
+          f=out/m14/stele-bitmap
+          file "$f"
+          readelf -h "$f" | grep ELF32
+          readelf -h "$f" | grep 'Intel 80386'
+          if readelf -l "$f" | grep -q INTERP;then exit 1;fi
+          if readelf -d "$f" | grep -q NEEDED;then exit 1;fi
+          qemu-i386 -cpu 486 "$f" --help
+          sha256sum "$f" out/m14/old/stele-bitmap | tee out/m14/results/binaries.sha256
+          stat -c '%s %n' "$f" out/m14/old/stele-bitmap | tee out/m14/results/sizes.txt
+      - name: CSS import red-green, exact incremental-scroll parity, Zen Garden archive sweep
+        run: |
+          set -o pipefail
+          ulimit -c 0
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- python3 experiments/i486/rust-renderer/m14/test.py out/m14/corpus out/m14/old/stele-bitmap out/m14/stele-bitmap out/m14/results/m14 zen-source
+          ' _ "$(id -un)" | tee out/m14/results/test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m14-css-scroll
+          path: |
+            out/m14/results/
+            out/m14/stele-bitmap
+          if-no-files-found: warn
+          retention-days: 90
