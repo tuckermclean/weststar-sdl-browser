@@ -60,8 +60,11 @@ unsafe extern "C" fn band_ready(ctx:*mut c_void,rgb:*const u8,len:usize,top:i32,
     let start=top as usize*stride;
     let end=(top+rows) as usize*stride;
     let bytes=std::slice::from_raw_parts(rgb,len);
-    // Blank leading bands are not "first visible content".
-    if !bytes[start..end].iter().any(|&v|v!=255){return 1;}
+    // A uniform fill is not the first document content. The legacy
+    // compositor can produce RGB(254,254,254) for a white background, so
+    // testing against literal 255 would present a blank band.
+    let band=&bytes[start..end];
+    if !band.chunks_exact(3).any(|pixel|pixel!=&band[..3]){return 1;}
     progress.error=(progress.sink)(bytes,progress.width,(top+rows) as u32).err();
     0
 }

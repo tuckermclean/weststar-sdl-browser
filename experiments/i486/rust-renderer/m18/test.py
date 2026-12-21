@@ -14,6 +14,7 @@ fixture=root/'m18';fixture.mkdir(exist_ok=True)
 Image.new('RGB',(180,100),(209,50,91)).save(fixture/'slow.png')
 (fixture/'delay.html').write_text('''<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>Intel 80486</h1><p>Readable text must arrive before the image.</p><img src="slow.png" width="180" height="100"><p>More document text after the delayed image.</p><div style="height:520px">Below the fold</div></body></html>''')
 (fixture/'blank.html').write_text('<!doctype html><html><body style="margin:0"><div style="height:180px"></div><h1>First actually non-white band</h1><p>Rest of the document.</p></body></html>')
+(fixture/'all-blank.html').write_text('<!doctype html><html><body style="margin:0"><div style="height:600px"></div></body></html>')
 requests=[];gate=threading.Event();seen=threading.Event();held=False
 class Handler(SimpleHTTPRequestHandler):
  def do_GET(self):
@@ -55,7 +56,7 @@ def rawframes(dir):
  return images
 summary=[]
 try:
- cases=[('simple','simple/index.html'),('wiki','wikipedia-486/index.html'),('zen','zen-214/index.html'),('flex','flex-grid/index.html'),('delayed','m18/delay.html'),('blank-band','m18/blank.html')]
+ cases=[('simple','simple/index.html'),('wiki','wikipedia-486/index.html'),('zen','zen-214/index.html'),('flex','flex-grid/index.html'),('delayed','m18/delay.html'),('blank-band','m18/blank.html'),('all-blank','m18/all-blank.html')]
  for name,path in cases:
   url=base+path
   baseline=out/f'{name}-m17.png'
@@ -73,7 +74,10 @@ try:
    rows=int(rows_match[1]) if rows_match else None
    if first is not None:
     assert 0<first<=final and len(frames)>=2,(name,mode,log)
-    assert ImageChops.difference(crop(frames[0]),white).getbbox(),(name,mode,'blank first presentation')
+    # The just-completed band must contain nonuniform pixels, rather than
+    # merely an almost-white flat fill (M17 renders some whites as 254).
+    last_band=crop(frames[0]).crop((0,((rows-1)//128)*128,800,rows))
+    assert any(lo!=hi for lo,hi in last_band.getextrema()),(name,mode,'uniform first band')
     if rows<434:
      equal(crop(frames[0]).crop((0,rows,800,434)),white.crop((0,rows,800,434)),name+'-unpainted')
     if mode=='bands':
@@ -86,7 +90,11 @@ try:
      assert log.index('M18 PREVIEW_PRESENT_US')<log.index('M13 IMAGE '),log
      assert ImageChops.difference(crop(frames[1]),crop(expected)).getbbox(),'image should change preview'
    if name=='blank-band':
+    # Ensure the fixture itself really is flat above its first text.
+    assert all(lo==hi for lo,hi in crop(expected).crop((0,0,800,128)).getextrema())
     assert rows==256 and log.count('M13 OPEN ')==1,(name,mode,rows,log)
+   if name=='all-blank':
+    assert first is None and len(frames)==1 and log.count('M13 OPEN ')==1,(name,mode,log)
    item=dict(case=name,mode=mode,first_present_us=first,final_present_us=final,first_rows=rows,preview_present_us=timing(log,'PREVIEW_PRESENT'),wall_us=wall,baseline_capture_wall_us=old_us,requests=dict(gets),final_pixel_parity=True)
    summary.append(item);print('M18_CASE',json.dumps(item),flush=True)
    (out/'summary.json').write_text(json.dumps(summary,indent=2))

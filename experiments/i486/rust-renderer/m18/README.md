@@ -3,8 +3,9 @@
 M17 times completed RGB viewport rasterization, not the first pixels sent to a display.
 M18 preserves the existing 128-row band boundaries and damage policy. A synchronous
 non-reentrant C callback runs after a complete band has been copied and its ARGB
-surface freed. On a new document, Stele publishes the first non-white band (including
-preceding blank bands) immediately, then publishes the finished viewport. Both X11
+surface freed. On a new document, Stele publishes the first nonuniform band (including
+preceding uniform bands) immediately, then publishes the finished viewport. Uniform background fills do not count as document-content
+presentation (including the legacy compositor’s RGB 254 near-white). Both X11
 and framebuffer paths share the same compositor and presentation path. Existing
 capture/hit/scroll paths preserve the M17 behavior.
 
