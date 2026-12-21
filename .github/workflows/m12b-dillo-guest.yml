@@ -53,9 +53,22 @@ jobs:
           cp out/m12b/kernel/.config out/m12b/results/kernel.config
           cp out/m12b/kernel/config.diff out/m12b/results/kernel-config.diff
           sha256sum out/m12b/kernel/arch/x86/boot/bzImage > out/m12b/results/kernel-image.sha256
+      - name: Patch only guest init on a verified private disk copy
+        run: |
+          cp --sparse=always out/m12b/inputs/target/guest.ext2 out/m12b/guest.ext2
+          debugfs -w -R 'rm /m12-init' out/m12b/guest.ext2
+          debugfs -w -R "write $M12B/guest-init.sh /m12-init" out/m12b/guest.ext2
+          debugfs -w -R 'set_inode_field /m12-init mode 0100755' out/m12b/guest.ext2
+          debugfs -w -R 'set_inode_field /m12-init uid 0' out/m12b/guest.ext2
+          debugfs -w -R 'set_inode_field /m12-init gid 0' out/m12b/guest.ext2
+          debugfs -R 'dump /m12-init out/m12b/init-readback.sh' out/m12b/guest.ext2
+          cmp "$M12B/guest-init.sh" out/m12b/init-readback.sh
+          debugfs -R 'stat /m12-init' out/m12b/guest.ext2 | tee out/m12b/results/init-stat.txt
+          grep -Eq 'Mode:[[:space:]]+0755' out/m12b/results/init-stat.txt
+          sha256sum out/m12b/guest.ext2 > out/m12b/results/patched-image.sha256
       - name: Verify Dillo visually on i486 and bracket no-swap memory requirements
         run: |
-          python3 "$M12B/guest.py" out/m12b/kernel/arch/x86/boot/bzImage out/m12b/inputs/target/guest.ext2 out/m12b/results
+          python3 "$M12B/guest.py" out/m12b/kernel/arch/x86/boot/bzImage out/m12b/guest.ext2 out/m12b/results
       - name: Summarize available measurements, including failures
         if: always()
         run: |
@@ -79,7 +92,7 @@ jobs:
         with:
           name: m12b-i486-boot-inputs
           path: |
-            out/m12b/inputs/target/guest.ext2
+            out/m12b/guest.ext2
             out/m12b/kernel/arch/x86/boot/bzImage
           retention-days: 7
           if-no-files-found: warn

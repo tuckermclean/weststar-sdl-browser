@@ -10,10 +10,12 @@ reported the real image/SSL capabilities. Target measurements (bytes):
 * Buildroot target filesystem: 38,071,266 (separate from linked closure)
 
 The guest failed with ENOEXEC (-8) while launching /m12-init; the archived
-kernel.config confirms CONFIG_BINFMT_SCRIPT was disabled. The disk itself is
-unchanged and the kernel mounted it successfully. Rebuild precisely that
-Linux config with the script handler enabled; reuse the pinned disk and
-original replay. No C++ toolchain, browser, or X-server rebuild is needed.
+kernel.config confirms CONFIG_BINFMT_SCRIPT was disabled. The kernel mounted the disk successfully. Rebuild precisely that Linux
+config with the script handler enabled; reuse the pinned disk and original
+replay. Inspection of the archived disk also confirmed that there is no
+BusyBox timeout applet. Replace only the guest init on a copy of that disk,
+remove its timeout calls, check the exact patched script by readback, and
+bound the whole boot with the host watchdog. No C++ toolchain, browser, or X-server rebuild is needed.
 
 M12B verifies 64 MiB boot/rendering first. If successful, it tries 16 MiB:
 then 32/24 MiB if 16 fails, or 12/8 MiB if 16 succeeds. Only a complete
