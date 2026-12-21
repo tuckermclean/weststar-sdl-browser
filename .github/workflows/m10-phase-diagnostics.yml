@@ -58,6 +58,10 @@ jobs:
           "$RUNNER_TEMP/m10-venv/bin/python" "$M03/fixtures.py" out/m10
       - name: Add strip boundary specimens
         run: |
+          # The shared M03C generator writes to both corpora, even when only
+          # the guest corpus is measured. Keep its second manifest available.
+          mkdir -p out/m10/regression-corpus
+          printf '[]\n' > out/m10/regression-corpus/manifest.json
           "$RUNNER_TEMP/m10-venv/bin/python" "$M03C/fixtures.py" out/m10
           "$RUNNER_TEMP/m10-venv/bin/python" "$M06/fixtures.py" out/m10
           "$RUNNER_TEMP/m10-venv/bin/python" "$M08/fixtures.py" out/m10
