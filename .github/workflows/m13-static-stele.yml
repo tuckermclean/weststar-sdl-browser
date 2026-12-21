@@ -1,0 +1,87 @@
+name: M13A static Stele-Weststar integration
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m13-static-stele.yml'
+      - 'experiments/i486/rust-renderer/m13/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      M13: experiments/i486/rust-renderer/m13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - name: Host tools and unchanged M11 font input
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2
+          mkdir -p out/m13/results out/t01
+          python3 experiments/i486/rust-renderer/t01/generate-fonts.py out/t01
+      - name: Recover exact normal replay from the successful Dillo build
+        uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: '50819844134'
+          github-token: ${{ github.token }}
+          path: out/m13/m12/
+      - name: Extract replay files read-only
+        run: |
+          debugfs -R 'rdump /corpus out/m13' out/m13/m12/target/guest.ext2
+          for case in simple wikipedia-486 zen-214 flex-grid; do
+            test -s "out/m13/corpus/$case/index.html"
+          done
+          test -z "$(find out/m13/corpus -name '*.bgra' -print)"
+          find out/m13/corpus -type f -print0 | sort -z | xargs -0 sha256sum > out/m13/results/replay-sha256.txt
+      - name: Link retained M11 C into pinned Stele Rust shell
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$M13/build.sh" 2>&1 | tee out/m13/results/build.log
+      - name: Restore generated file ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" out/m13
+      - name: Verify one static i486 executable and measure actual size
+        run: |
+          set -euo pipefail
+          p=out/m13
+          f=$p/stele-weststar
+          file "$f"
+          readelf -h "$f" | grep ELF32
+          readelf -h "$f" | grep 'Intel 80386'
+          if readelf -l "$f" | grep -q INTERP;then exit 1;fi
+          if readelf -d "$f" | grep -q NEEDED;then exit 1;fi
+          sha256sum "$f" "$p/results/m11-control" | tee "$p/results/binaries.sha256"
+          stat -c '%s %n' "$f" "$p/results/m11-control" | tee "$p/results/sizes.txt"
+          echo 'Floppy target: 1474560 bytes; experimental integration reports miss, not a release waiver.' | tee -a "$p/results/sizes.txt"
+          cat "$p/results/sizes.txt" >> "$GITHUB_STEP_SUMMARY"
+          qemu-i386 -cpu 486 "$f" --help
+      - name: Verify color pixels, encoded image decode and retained document
+        run: |
+          set -o pipefail
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- python3 "$2/test.py" out/m13/corpus out/m13/stele-weststar out/m13/results/m11-control out/m13/results
+          ' _ "$(id -un)" "$M13" | tee out/m13/results/test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m13-static-stele
+          path: |
+            out/m13/results/
+            out/m13/stele-weststar
+          if-no-files-found: warn
+          retention-days: 90
