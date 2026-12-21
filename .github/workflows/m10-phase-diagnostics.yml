@@ -1,0 +1,133 @@
+name: M10 low-memory phase diagnostics
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m10-phase-diagnostics.yml'
+      - 'experiments/i486/rust-renderer/m10/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  phase-diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      R00B: experiments/i486/rust-renderer/r00b
+      T01: experiments/i486/rust-renderer/t01
+      C02A: experiments/i486/rust-renderer/c02a
+      M01: experiments/i486/rust-renderer/m01
+      M03: experiments/i486/rust-renderer/m03
+      M03C: experiments/i486/rust-renderer/m03c
+      M04: experiments/i486/rust-renderer/m04
+      M04B: experiments/i486/rust-renderer/m04b
+      M05: experiments/i486/rust-renderer/m05
+      M06: experiments/i486/rust-renderer/m06
+      M08: experiments/i486/rust-renderer/m08
+      M09: experiments/i486/rust-renderer/m09
+      M10: experiments/i486/rust-renderer/m10
+      C01: experiments/i486/rust-renderer/c01
+      C02: experiments/i486/rust-renderer/c02
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mezzoblue/csszengarden.com
+          ref: bc4c959ac50af769ca188a5f55a8466eb1a333f5
+          path: zen-source
+          persist-credentials: false
+      - name: Install host build and replay tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-user seabios e2fsprogs bc bison flex libelf-dev libssl-dev xz-utils fonts-liberation php-cli
+          python3 -m venv "$RUNNER_TEMP/m10-venv"
+          "$RUNNER_TEMP/m10-venv/bin/pip" install -r "$R00B/requirements.txt"
+          mkdir -p out/m10/{real,results} out/t01
+          "$RUNNER_TEMP/m10-venv/bin/python" "$T01/generate-fonts.py" out/t01
+      - name: Acquire identical bounded real replay sources
+        run: |
+          set -o pipefail
+          timeout --kill-after=10s 4m "$RUNNER_TEMP/m10-venv/bin/python" "$T01/snapshot-pinned.py" out/m10/real zen-source --only zen-213 zen-214 zen-218 | tee out/m10/results/snapshot-zen.log || true
+          timeout --kill-after=10s 2m "$RUNNER_TEMP/m10-venv/bin/python" "$T01/snapshot-pinned.py" out/m10/real zen-source --only wikipedia-486 | tee out/m10/results/snapshot-wiki.log || true
+          "$RUNNER_TEMP/m10-venv/bin/python" "$M01/prepare.py" out/m10 out/m10/real
+      - name: Add sharing and copy-on-write specimens
+        run: |
+          "$RUNNER_TEMP/m10-venv/bin/python" "$M03/fixtures.py" out/m10
+      - name: Add strip boundary specimens
+        run: |
+          "$RUNNER_TEMP/m10-venv/bin/python" "$M03C/fixtures.py" out/m10
+          "$RUNNER_TEMP/m10-venv/bin/python" "$M06/fixtures.py" out/m10
+          "$RUNNER_TEMP/m10-venv/bin/python" "$M08/fixtures.py" out/m10
+      - name: Test trace validation
+        run: python3 "$M10/test_score.py"
+      - name: Build exact M09 control and lightweight diagnostic siblings
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash -c '
+            set -e
+            bash "$1/build.sh"
+            cross=${CROSS_COMPILE:-i486-linux-musl-}
+            "${cross}gcc" -Os -Wall -Wextra -Werror -march=i486 -mtune=i486 -mno-mmx -mno-sse -mno-sse2 -mfpmath=387 -static -no-pie out/m05/guest.c -o out/m10/rootfs/init
+            "${cross}strip" --strip-all out/m10/rootfs/init
+          ' _ "$M10" "$M01" 2>&1 | tee out/m10/results/build.log
+          cmp out/m09/rootfs/binaries/weststar-sparse out/m10/rootfs/binaries/weststar-sparse
+          echo 'caef5376e0368d21c8d8eb9ea5bc5653ea03e5d4e0689f827bf732166d5c380e  out/m10/rootfs/binaries/weststar-sparse' | sha256sum -c
+          echo '7feda5dec07e832376bf2609f77ac13f1c91bdeb1f6270d79852be925c9a0e3d  out/m10/rootfs/init' | sha256sum -c
+          for f in out/m10/rootfs/{init,binaries/*} out/m10/probe-mark out/m10/probe-sample out/m09/probe; do
+            file "$f"
+            readelf -h "$f" | grep ELF32
+            readelf -h "$f" | grep 'Intel 80386'
+            if readelf -l "$f" | grep -q INTERP; then exit 1; fi
+            if readelf -d "$f" | grep -q NEEDED; then exit 1; fi
+          done
+          sha256sum out/m10/rootfs/{init,binaries/*} > out/m10/results/binaries.sha256
+          stat -c '%s %n' out/m10/rootfs/{init,binaries/*} > out/m10/results/binaries-size.txt
+          qemu-i386 -cpu 486 out/m09/probe 2>&1 | tee out/m10/results/m09-probe.log
+          grep -qx M09_PROBE_OK out/m10/results/m09-probe.log
+          for mode in mark sample; do
+            qemu-i386 -cpu 486 "out/m10/probe-$mode" 2>&1 | tee "out/m10/results/probe-$mode.log"
+            grep -qx M10_PROBE_OK "out/m10/results/probe-$mode.log"
+          done
+      - name: Restore pinned 486 measurement kernel
+        id: kernel-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/m01/kernel/arch/x86/boot/bzImage
+            out/m01/kernel/.config
+            out/m01/kernel/source.sha256
+          key: m01-linux-6.12-i486-${{ runner.os }}-${{ hashFiles('experiments/i486/rust-renderer/m01/kernel.sh') }}
+      - name: Build a minimal real Linux 6.12 i486 kernel
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          mkdir -p out/m01/kernel
+          curl --retry 3 --max-time 180 -fLsS https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz -o linux-6.12.tar.xz
+          curl --retry 3 --max-time 60 -fLsS https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc -o kernel-sha256sums.asc
+          grep -E '[[:space:]]+linux-6\.12\.tar\.xz$' kernel-sha256sums.asc > out/m01/kernel/source.sha256
+          sha256sum -c out/m01/kernel/source.sha256
+          tar -xf linux-6.12.tar.xz
+          bash "$M01/kernel.sh" linux-6.12 out/m01/kernel 2>&1 | tee out/m10/results/kernel-build.log
+      - name: Record guest kernel provenance
+        run: |
+          cp out/m01/kernel/.config out/m10/results/kernel.config
+          cp out/m01/kernel/source.sha256 out/m10/results/kernel-source.sha256
+          sha256sum out/m01/kernel/arch/x86/boot/bzImage > out/m10/results/kernel-image.sha256
+      - name: Measure control and both observers at 128, 12, 11 and 10 MiB
+        run: |
+          "$RUNNER_TEMP/m10-venv/bin/python" "$M10/measure.py" out/m10 out/m01/kernel/arch/x86/boot/bzImage
+      - name: Validate phase traces, RAM trials, and same-run frame parity
+        if: always()
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/m10-venv/bin/python" "$M10/score.py" out/m10 | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m10-phase-diagnostics
+          path: out/m10/results/
+          if-no-files-found: warn
+          retention-days: 90
