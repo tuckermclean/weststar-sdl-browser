@@ -1,0 +1,97 @@
+name: M16 paint stage census and culling experiment
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m16-paint-profile.yml'
+      - 'experiments/i486/rust-renderer/m16/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      M16: experiments/i486/rust-renderer/m16
+      FONTS: experiments/i486/rust-renderer/m13a2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - name: Host tools and accepted bitmap font input
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf
+          mkdir -p out/m16/results out/t01
+          python3 experiments/i486/rust-renderer/t01/generate-fonts.py out/t01
+          python3 "$FONTS/test-import.py"
+          python3 "$FONTS/bitmap-import.py" out/m16/fonts
+          cp out/m16/fonts/{atlas-manifest.json,*-copyright.txt} out/m16/results/
+      - name: Recover exactly the normal M15 replay
+        uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: '50819844134'
+          github-token: ${{ github.token }}
+          path: out/m16/m12/
+      - name: Recover frozen M15 static browser
+        uses: actions/download-artifact@v4
+        with:
+          name: m15-scroll-damage
+          run-id: '50891185633'
+          github-token: ${{ github.token }}
+          path: out/m16/old/
+      - name: Extract real replay and verify identical bytes
+        run: |
+          debugfs -R 'rdump /corpus out/m16' out/m16/m12/target/guest.ext2
+          for case in simple wikipedia-486 zen-214 flex-grid; do test -s "out/m16/corpus/$case/index.html"; done
+          test -z "$(find out/m16/corpus -name '*.bgra' -print)"
+          find out/m16/corpus -type f -print0 | sort -z | xargs -0 sha256sum > out/m16/results/replay-sha256.txt
+          sed 's@out/m15/corpus/@out/m16/corpus/@g' out/m16/old/results/replay-sha256.txt > out/m16/expected.sha256
+          diff -u out/m16/expected.sha256 out/m16/results/replay-sha256.txt
+          chmod +x out/m16/old/stele-bitmap
+      - name: Link retained M11 C into pinned Stele Rust shell
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$M16/build.sh" 2>&1 | tee out/m16/results/build.log
+      - name: Restore generated file ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" out/m16
+      - name: Audit static i486 ELF and binary delta
+        run: |
+          set -euo pipefail
+          f=out/m16/stele-bitmap
+          file "$f"
+          readelf -h "$f" | grep ELF32
+          readelf -h "$f" | grep 'Intel 80386'
+          if readelf -l "$f" | grep -q INTERP;then exit 1;fi
+          if readelf -d "$f" | grep -q NEEDED;then exit 1;fi
+          qemu-i386 -cpu 486 "$f" --help
+          sha256sum "$f" out/m16/old/stele-bitmap | tee out/m16/results/binaries.sha256
+          stat -c '%s %n' "$f" out/m16/old/stele-bitmap | tee out/m16/results/sizes.txt
+      - name: Frozen M15 RGB parity, exclusive paint stages and opt-in tighter culling
+        run: |
+          set -o pipefail
+          ulimit -c 0
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- python3 experiments/i486/rust-renderer/m16/test.py out/m16/corpus out/m16/old/stele-bitmap out/m16/stele-bitmap out/m16/results/m16
+          ' _ "$(id -un)" | tee out/m16/results/test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m16-paint-profile
+          path: |
+            out/m16/results/
+            out/m16/stele-bitmap
+          if-no-files-found: warn
+          retention-days: 90
