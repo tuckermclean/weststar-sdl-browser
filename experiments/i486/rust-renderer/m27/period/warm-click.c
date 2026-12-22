@@ -15,18 +15,22 @@ extern xcb_void_cookie_t xcb_test_fake_input_checked(xcb_connection_t *,
 
 static int ready(xcb_connection_t *connection, xcb_window_t root)
 {
+    enum { first_y = 60, strip_height = 140, pixel_bytes = 4 };
     const xcb_get_image_cookie_t request = xcb_get_image(
-        connection, XCB_IMAGE_FORMAT_Z_PIXMAP, root, 75, 100, 1, 1, UINT32_MAX);
+        connection, XCB_IMAGE_FORMAT_Z_PIXMAP, root, 75, first_y, 1, strip_height, UINT32_MAX);
     xcb_get_image_reply_t *reply = xcb_get_image_reply(connection, request, NULL);
     if (!reply) {
         return 0;
     }
-    uint32_t pixel = 0;
-    if (xcb_get_image_data_length(reply) >= (int)sizeof pixel) {
-        memcpy(&pixel, xcb_get_image_data(reply), sizeof pixel);
+    int solid = xcb_get_image_data_length(reply) == strip_height * pixel_bytes;
+    const uint8_t *data = xcb_get_image_data(reply);
+    for (int row = 0; solid && row < strip_height; row++) {
+        uint32_t pixel;
+        memcpy(&pixel, data + row * pixel_bytes, sizeof pixel);
+        solid = (pixel & UINT32_C(0x00ffffff)) == UINT32_C(0x000c57a9);
     }
     free(reply);
-    return (pixel & UINT32_C(0x00ffffff)) == UINT32_C(0x000c57a9);
+    return solid;
 }
 
 static int inject(xcb_connection_t *connection, xcb_window_t root,
@@ -57,8 +61,10 @@ int main(int argc, char **argv)
     const xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(connection)).data->root;
 
     const struct timespec pause = {0, 150000000};
+    unsigned ready_checks = 0;
     for (unsigned retry = 0; retry < 1000; retry++) {
-        if (!ready(connection, root)) {
+        ready_checks = ready(connection, root) ? ready_checks + 1 : 0;
+        if (ready_checks < 12) {
             nanosleep(&pause, NULL);
             continue;
         }

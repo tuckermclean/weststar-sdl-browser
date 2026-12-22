@@ -16,6 +16,8 @@ and paints its link before timing starts. The same XTEST click opens the
 same HTTP replay in either browser's existing process. The serial
 `WARM_BEGIN` and `WARM_END` messages bracket the guest's frame recording.
 The four replay documents and their encoded assets stay unchanged.
+The updated click helper checks a vertical strip of the launch link over
+12 consecutive samples to let the launcher finish painting before timing.
 
 ## Tuned CD build
 
