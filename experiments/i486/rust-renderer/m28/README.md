@@ -2,7 +2,14 @@
 
 The live X11 browser uploads each completed document band as it is painted.
 The HTML, author CSS, and initial layout are still processed before the first
-band. The full document stays available for scroll and link hit tests.
+band. On an empty window, it shows the opening and layout stages until the
+first visible content is ready. The full document stays available for scroll
+and link hit tests.
+
+Fixed-size image elements and paint-only CSS backgrounds load on demand by
+default in the live X11 browser, including pages opened from the CD. Set
+`M25_EAGER_IMAGES=1` to compare eager loading, or `M27_EAGER_BACKGROUNDS=1`
+to keep CSS backgrounds eager.
 
 When a delayed image becomes visible, the renderer remembers the paint bands
 where it found that placeholder. A decoded image invalidates those bands in
@@ -26,3 +33,7 @@ first-band and final-frame presentation for debugging.
 The stalled-resource fixture is `m25/test.py --damage`. Add `--backgrounds`
 to exercise CSS background damage and pixel parity after scrolling. The
 same optical-disc replay uses the existing `period/warm.sh` runner.
+
+`test-startup.py` holds the main document response to check for visible
+startup feedback. It then opens a fixture through a file URL and checks
+that the visible images paint while the offscreen image stays deferred.

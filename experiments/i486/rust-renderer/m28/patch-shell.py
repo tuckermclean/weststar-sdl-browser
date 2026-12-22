@@ -128,6 +128,7 @@ edit(shell, """    let surface = app.compose_rgb(app.history.current().as_str(),
     }
     drop(surface);""", """    if !had_document {
         conn.fill_rect(window, protolith::Rect::new(0, 0, w, h), 0xffffff).map_err(err)?;
+        present_startup(conn, window, layout.viewport, "Opening document")?;
     }
     present_x11_chrome(app, conn, window, app.history.current().as_str())?;""")
 edit(shell, "    let mut publish=|surface:&MemSurface, first_rows:Option<u32>|->R<()> {", """    if fragment(app.history.current().as_str()).is_none() &&
@@ -138,6 +139,9 @@ edit(shell, "    let mut publish=|surface:&MemSurface, first_rows:Option<u32>|->
             eprintln!("{}", app.status);
             app.loading = false;
             app.present(conn, window)?;
+            if app.view.is_none() {
+                present_startup(conn, window, layout.viewport, "Could not open the document")?;
+            }
         }
         return Ok(());
     }
@@ -165,6 +169,9 @@ edit(shell, """                let changed = unsafe {
                 };""")
 edit(shell, "return Ok(redraw);", "return Ok(damage);")
 edit(shell, "        Ok(redraw)\n    }\n}", "        Ok(damage)\n    }\n}")
+edit(shell, '    app.defer_fixed_images=std::env::var_os("M25_VISIBLE_IMAGES").is_some();',
+     '''    app.defer_fixed_images = std::env::var_os("M18_DEFER_IMAGES").is_none() &&
+        std::env::var_os("M25_EAGER_IMAGES").is_none();''')
 edit(shell, "        if images.service(&mut app)? {\n            app.present(&mut conn,window)?;\n        }", """        let damage = images.service(&mut app)?;
         if damage != 0 {
             redraw_x11_image(&mut app, &mut conn, window, damage)?;

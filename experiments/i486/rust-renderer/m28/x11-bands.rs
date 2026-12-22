@@ -35,6 +35,24 @@ fn present_x11_chrome(app: &App, conn: &mut protolith::x11::Connection,
     Ok(())
 }
 
+fn present_startup(conn: &mut protolith::x11::Connection,
+                   window: protolith::x11::WindowId, viewport: Rect, message: &str) -> R<()> {
+    use stele::surface::{Color, Surface, TextRun};
+    let (width, height) = (viewport.w.min(416), viewport.h.min(52));
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    let mut surface = MemSurface::white_canvas(width, height);
+    surface.fill_rect(Rect { x: 12, y: 10, w: width.saturating_sub(24), h: 30 },
+                      Color::rgb(232, 241, 248));
+    surface.draw_text(&TextRun {
+        text: message, x: 22, baseline: 30, size_px: 16.0,
+        color: Color::rgb(28, 56, 78), weight: stele::style::computed::FontWeight::Normal,
+    });
+    let frame = protolith::Frame::rgba8(surface.bytes(), width, height).map_err(err)?;
+    conn.present_at(window, &frame, viewport.x, viewport.y).map_err(err)
+}
+
 fn load_x11_bands(app: &mut App, conn: &mut protolith::x11::Connection,
                   window: protolith::x11::WindowId) -> R<()> {
     let start = std::time::Instant::now();
@@ -43,11 +61,23 @@ fn load_x11_bands(app: &mut App, conn: &mut protolith::x11::Connection,
     let mut page = Session::load(app.history.current(), app.trusted)?;
     page.defer_fixed_images = app.defer_fixed_images;
     let vp = app.viewport();
+    if !had_document {
+        present_startup(conn, window, vp, "Applying styles and laying out the page")?;
+    }
     let mut presenter = X11Bands { conn, window, viewport: vp };
     let mut started = false;
     let mut painted = 0;
     let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32| -> R<()> {
-        presenter.upload(rgb, width, top, rows)?;
+        if !started && !had_document {
+            let stride = width as usize * 3;
+            let band = &rgb[top as usize * stride..(top + rows) as usize * stride];
+            if !band.chunks_exact(3).any(|pixel| pixel != &band[..3]) {
+                return Ok(());
+            }
+            presenter.upload(rgb, width, 0, top + rows)?;
+        } else {
+            presenter.upload(rgb, width, top, rows)?;
+        }
         if !started && had_document {
             let bottom = top + rows;
             presenter.conn.fill_rect(window,
@@ -62,6 +92,10 @@ fn load_x11_bands(app: &mut App, conn: &mut protolith::x11::Connection,
         Ok(())
     };
     let view = page.render_with(vp.w, vp.h, 0, None, None, Some((&mut sink, true)))?;
+    if painted == 0 {
+        presenter.upload(&view.rgb, view.w, 0, view.h)?;
+        eprintln!("M18 FIRST_PRESENT_US {} rows={}", start.elapsed().as_micros(), view.h);
+    }
     drop(presenter);
 
     app.status = format!("Weststar | y={} / {}", view.scroll, view.doc_height);

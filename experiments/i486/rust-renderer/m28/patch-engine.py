@@ -18,6 +18,11 @@ edit(engine, "    unsigned risk_count,local_effects,global_effects;",
      "    unsigned risk_count,local_effects,global_effects;\n    unsigned recording_band;")
 edit(engine, '#include "../../experiments/i486/rust-renderer/m25/images.inc"',
      '#include "images.inc"')
+edit(engine, '''        (g_str_has_prefix(base, "https://") || g_str_has_prefix(base, "http://"));''',
+     '''        (g_str_has_prefix(base, "https://") || g_str_has_prefix(base, "http://") ||
+         g_str_has_prefix(base, "file://"));''')
+edit(engine, '        getenv("M27_DEFER_BACKGROUNDS") != NULL;',
+     '        getenv("M27_EAGER_BACKGROUNDS") == NULL;')
 edit(images, "            entry->visible = !entry->attempted;",
      """            entry->visible = !entry->attempted;
             if (entry->visible)
