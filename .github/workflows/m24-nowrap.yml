@@ -6,6 +6,11 @@ on:
       - '.github/workflows/m24-nowrap.yml'
       - 'experiments/i486/rust-renderer/m24/**'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      visible_images:
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -17,6 +22,9 @@ jobs:
       BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
       M23: experiments/i486/rust-renderer/m23
       M24: experiments/i486/rust-renderer/m24
+      M25: experiments/i486/rust-renderer/m25
+      OUTPUT: ${{ inputs.visible_images && 'out/m25' || 'out/m24' }}
+      BUILD_ARG: ${{ inputs.visible_images && '--m25' || '--m24' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,11 +38,11 @@ jobs:
       - name: Prepare the i486 runner and bitmap fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf xvfb xauth python3-websocket
-          mkdir -p out/m24/results out/t01
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf xvfb xauth python3-websocket xdotool x11-utils
+          mkdir -p "$OUTPUT/results" out/t01
           python3 experiments/i486/rust-renderer/t01/generate-fonts.py out/t01
-          python3 experiments/i486/rust-renderer/m13a2/bitmap-import.py out/m24/fonts
-          cp out/m24/fonts/{atlas-manifest.json,*-copyright.txt} out/m24/results/
+          python3 experiments/i486/rust-renderer/m13a2/bitmap-import.py "$OUTPUT/fonts"
+          cp "$OUTPUT"/fonts/{atlas-manifest.json,*-copyright.txt} "$OUTPUT/results/"
       - uses: actions/download-artifact@v4
         with:
           name: m12-i486-boot-inputs
@@ -50,36 +58,45 @@ jobs:
       - name: Verify the frozen replay and executable
         run: |
           debugfs -R 'rdump /corpus out/m24' out/m24/replay-input/target/guest.ext2
-          find out/m24/corpus -type f -print0 | sort -z | xargs -0 sha256sum > out/m24/results/replay-sha256.txt
+          find out/m24/corpus -type f -print0 | sort -z | xargs -0 sha256sum > "$OUTPUT/results/replay-sha256.txt"
           sed 's@out/m23/corpus/@out/m24/corpus/@g' out/m24/control/results/replay-sha256.txt > out/m24/expected.sha256
-          diff -u out/m24/expected.sha256 out/m24/results/replay-sha256.txt
+          diff -u out/m24/expected.sha256 "$OUTPUT/results/replay-sha256.txt"
           test "$(sha256sum out/m24/control/stele-bitmap | cut -d ' ' -f1)" = "$(awk 'NR==1{print $1}' out/m24/control/results/binaries.sha256)"
           chmod +x out/m24/control/stele-bitmap
       - name: Link the patched i486 browser
         run: |
           set -o pipefail
-          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$M23/build.sh" --m24 2>&1 | tee out/m24/results/build.log
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$M23/build.sh" "$BUILD_ARG" 2>&1 | tee "$OUTPUT/results/build.log"
       - name: Restore generated file ownership
         if: always()
-        run: sudo chown -R "$(id -u):$(id -g)" out/m24
+        run: sudo chown -R "$(id -u):$(id -g)" "$OUTPUT"
       - name: Check the static ELF and run the bitmap probes
         run: |
           set -o pipefail
-          f=out/m24/stele-bitmap
+          f="$OUTPUT/stele-bitmap"
           readelf -h "$f" | grep ELF32
           readelf -h "$f" | grep 'Intel 80386'
           if readelf -l "$f" | grep -q INTERP; then exit 1; fi
           if readelf -d "$f" | grep -q NEEDED; then exit 1; fi
-          stat -c '%s %n' "$f" out/m24/control/stele-bitmap | tee out/m24/results/sizes.txt
-          qemu-i386 -cpu 486 out/m24/probe | tee out/m24/results/probe.log
+          stat -c '%s %n' "$f" out/m24/control/stele-bitmap | tee "$OUTPUT/results/sizes.txt"
+          qemu-i386 -cpu 486 "$OUTPUT/probe" | tee "$OUTPUT/results/probe.log"
       - name: Reproduce the wrapping bug and check unchanged pixels on frozen pages
         run: |
           set -o pipefail
           sudo unshare --net -- bash -c '
             ip link set lo up
-            exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 800x480x24" python3 "$2" out/m24/corpus out/m24/control/stele-bitmap out/m24/stele-bitmap out/m24/results/fixtures
-          ' _ "$(id -un)" "$M24/test.py" | tee out/m24/results/fixtures.log
+            exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 800x480x24" python3 "$2" out/m24/corpus out/m24/control/stele-bitmap "$3/stele-bitmap" "$3/results/fixtures"
+          ' _ "$(id -un)" "$M24/test.py" "$OUTPUT" | tee "$OUTPUT/results/fixtures.log"
+      - name: Read the live X11 window with stalled image responses
+        if: inputs.visible_images
+        run: |
+          set -o pipefail
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 800x480x24" python3 "$2" "$3/stele-bitmap" "$3/results/viewport-images"
+          ' _ "$(id -un)" "$M25/test.py" "$OUTPUT" | tee "$OUTPUT/results/viewport-images.log"
       - name: Measure live public page geometry
+        if: ${{ !inputs.visible_images }}
         run: |
           set -o pipefail
           python3 "$M23/live.py" out/m24/stele-bitmap out/m24/results/live | tee out/m24/results/live.log
@@ -88,10 +105,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m24-nowrap
+          name: ${{ inputs.visible_images && 'm25-visible-images' || 'm24-nowrap' }}
           path: |
-            out/m24/results/
-            !out/m24/results/fixtures/replay/
-            out/m24/stele-bitmap
+            ${{ env.OUTPUT }}/results/
+            !${{ env.OUTPUT }}/results/fixtures/replay/
+            ${{ env.OUTPUT }}/stele-bitmap
           if-no-files-found: warn
           retention-days: 90

@@ -14,9 +14,10 @@ v=experiments/i486/rust-renderer/m20
 w=experiments/i486/rust-renderer/m21
 k=experiments/i486/rust-renderer/m22
 j=experiments/i486/rust-renderer/m23
-if [[ ${1:-} == --m24 ]]; then
-  p=out/m24
-fi
+case ${1:-} in
+  --m24) p=out/m24 ;;
+  --m25) p=out/m25 ;;
+esac
 mkdir -p "$p/results"
 # M11 is the actual frozen C object graph, not the old H01 engine.
 bash experiments/i486/rust-renderer/m11/build.sh
@@ -39,6 +40,9 @@ python3 "$v/patch-engine.py" "$p/engine.c"
 python3 "$w/patch-engine.py" "$p/engine.c"
 python3 "$k/patch-engine.py" "$p/engine.c"
 python3 "$j/patch-engine.py" "$p/engine.c"
+if [[ $p == out/m25 ]]; then
+  python3 experiments/i486/rust-renderer/m25/patch-engine.py "$p/engine.c"
+fi
 "$CC" "${flags[@]}" "${inc[@]}" -I"$r" -c "$p/engine.c" -o "$p/abi.o"
 # Preserve M11's exact fail-fast offline archive. Only the browser copy
 # drops offline-only URL/regex/feature abort stubs.
@@ -70,13 +74,19 @@ cp out/m04b/mmap-gfx.a "$p/fast-gfx.a"
 # Instrument the same frozen M09 painter used by M15. No change to the
 # Rust shell, CSS, layout, font or damage policy.
 python3 "$x/patch-paint.py" "$d/src/paint.c" "$p/paint-profile.c"
-if [[ $p == out/m24 ]]; then
+if [[ $p == out/m24 || $p == out/m25 ]]; then
   python3 experiments/i486/rust-renderer/m24/patch-paint.py "$p/paint-profile.c"
+fi
+if [[ $p == out/m25 ]]; then
+  python3 experiments/i486/rust-renderer/m25/patch-boxes.py "$p/paint-profile.c" paint
 fi
 "$CC" "${flags[@]}" "${inc[@]}" -c "$p/paint-profile.c" -o "$p/paint-profile.o"
 
 cp "$d/src/layout.c" "$p/layout-generated.c"
 python3 "$k/patch-layout.py" "$p/layout-generated.c"
+if [[ $p == out/m25 ]]; then
+  python3 experiments/i486/rust-renderer/m25/patch-boxes.py "$p/layout-generated.c" layout
+fi
 "$CC" "${flags[@]}" "${inc[@]}" -c "$p/layout-generated.c" -o "$p/layout-generated.o"
 
 for mode in bitmap; do
@@ -97,7 +107,10 @@ for mode in bitmap; do
     -Wl,--start-group "$p/browser-doc.a" "${lex[0]}" "$p/fast-gfx.a" -Wl,--end-group \
     -o "$p/engine-$mode.o"
   "${CROSS}nm" -g --defined-only "$p/engine-$mode.o" > "$p/results/engine-$mode.symbols"
-  for name in open height paint hit close;do grep -E "[[:space:]]m13_$name$" "$p/results/engine-$mode.symbols";done
+  for name in height paint hit close;do grep -E "[[:space:]]m13_$name$" "$p/results/engine-$mode.symbols";done
+  open_symbol=m13_open
+  if [[ $p == out/m25 ]]; then open_symbol=m25_open; fi
+  grep -E "[[:space:]]$open_symbol$" "$p/results/engine-$mode.symbols"
   grep -E "[[:space:]]m18_paint$" "$p/results/engine-$mode.symbols"
   readelf -h "$p/engine-$mode.o" | grep ELF32
 done
@@ -111,6 +124,9 @@ python3 "$z/patch-shell.py" stele/src/bin/m13.rs
 python3 "$u/patch-shell.py" stele/src/bin/m13.rs
 python3 "$v/patch-shell.py" stele/src/bin/m13.rs
 python3 "$w/patch-shell.py" stele/src/bin/m13.rs
+if [[ $p == out/m25 ]]; then
+  python3 experiments/i486/rust-renderer/m25/patch-shell.py stele/src/bin/m13.rs
+fi
 cat "$a/resolve.rs" >> stele/src/bin/m13.rs
 # Experiment-only decode cap / first GIF frame: avoids a 64Mpx allocation on a
 # 486, not a change to Stele main. PNG/JPEG always decode their encoded bytes.

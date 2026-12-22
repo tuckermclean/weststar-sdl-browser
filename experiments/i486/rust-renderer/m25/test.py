@@ -1,0 +1,153 @@
+"""Read the real X11 window while HTTP image responses are held."""
+
+import argparse
+import collections
+import functools
+import http.server
+import os
+from pathlib import Path
+import re
+import subprocess
+import threading
+import time
+
+from PIL import Image, ImageChops, ImageGrab
+
+
+PAGE = """<!doctype html><meta charset="utf-8">
+<style>
+body { margin:0; font:16px/24px Helvetica,sans-serif; background:white }
+#top, #lower { height:24px; background:#32a050 }
+#lower { background:#c07030 }
+img { display:block; width:160px; height:80px }
+.spacer { height: 800px }
+</style>
+<div id="top">Text and layout should be ready even while the image is held.</div>
+<img src="first.png" width="160" height="80" alt="First">
+<div class="spacer"></div>
+<div id="lower">The second image is below the fold.</div>
+<img src="second.png" width="160" height="80" alt="Second">
+<div class="spacer"></div>
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=lambda value: Path(value).resolve())
+    parser.add_argument("output", type=lambda value: Path(value).resolve())
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    site = args.output / "site"
+    site.mkdir(exist_ok=True)
+    (site / "index.html").write_text(PAGE)
+    colors = {"first.png": (210, 30, 60), "second.png": (40, 80, 215)}
+    for name, color in colors.items():
+        # Deliberately differ from the specified display size.
+        Image.new("RGB", (90, 73), color).save(site / name)
+    gates = {name: threading.Event() for name in colors}
+    seen = {name: threading.Event() for name in colors}
+    requests = collections.Counter()
+    request_lock = threading.Lock()
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            name = self.path.removeprefix("/")
+            with request_lock:
+                requests[name] += 1
+            if name in gates:
+                seen[name].set()
+                if not gates[name].wait(20):
+                    self.send_error(504)
+                    return
+            super().do_GET()
+
+        def log_message(self, *_args):
+            pass
+
+    launch = ["qemu-i386", "-cpu", "486", str(args.binary), "--trusted-network"]
+    plain = os.environ.copy()
+    for name in ("M18_DEFER_IMAGES", "M25_VISIBLE_IMAGES"):
+        plain.pop(name, None)
+    log_path = args.output / "x11.log"
+    viewport = (0, 28, 800, 462)
+    with http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(Handler, directory=site)
+    ) as server, log_path.open("wb") as log:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/index.html"
+        process = subprocess.Popen([*launch, "--x11", url],
+                                   env=plain | {"M25_VISIBLE_IMAGES": "1"},
+                                   stdout=log, stderr=log)
+
+        def wait_for(condition, label, seconds=8):
+            deadline = time.monotonic() + seconds
+            while time.monotonic() < deadline:
+                if result := condition():
+                    return result
+                if process.poll() is not None:
+                    break
+                time.sleep(0.025)
+            raise AssertionError(f"{label}\n{log_path.read_text()}")
+
+        def screen_with_pixel(point, color):
+            frame = ImageGrab.grab()
+            return frame if frame.getpixel(point) == color else None
+
+        try:
+            assert seen["first.png"].wait(8), log_path.read_text()
+            early = wait_for(lambda: screen_with_pixel((700, 36), (50, 160, 80)),
+                             "text region is absent while the image is stalled")
+            assert early.getpixel((90, 90)) != colors["first.png"]
+            assert not seen["second.png"].is_set(), "requested an offscreen image"
+            early.save(args.output / "before-first-image.png")
+
+            tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
+            match = re.search(r'(0x[0-9a-f]+) "Stele / Weststar M13"', tree)
+            assert match, tree
+            window = match[1]
+            subprocess.run(["xdotool", "windowfocus", window, "key", "Page_Down", "Page_Down"],
+                           check=True, timeout=5)
+            # The second image begins at document y=928. A 120px scroll up
+            # from y=960 reveals both the second heading and the image.
+            subprocess.run(["xdotool", "key", "Up", "Up"], check=True, timeout=5)
+            scrolled = wait_for(lambda: screen_with_pixel((700, 100), (192, 112, 48)),
+                                "scroll did not paint while the first request was blocked")
+            assert scrolled.getpixel((90, 140)) != colors["second.png"]
+            scrolled.save(args.output / "scrolled-while-first-image-blocked.png")
+            assert not seen["second.png"].is_set(), "more than one image request was in flight"
+
+            gates["first.png"].set()
+            assert seen["second.png"].wait(8), log_path.read_text()
+            gates["second.png"].set()
+            after = wait_for(lambda: screen_with_pixel((90, 140), colors["second.png"]),
+                             "the visible image did not repaint after its response")
+            after.save(args.output / "second-image-loaded.png")
+            with request_lock:
+                assert requests == {"index.html": 1, "first.png": 1, "second.png": 1}, requests
+            trace = log_path.read_text()
+            assert trace.count("M13 OPEN ") == 1, trace
+            assert trace.count("M22 CASCADE_LAYOUT passes=1") == 1, trace
+
+            eager_path = args.output / "eager-reference.png"
+            subprocess.run([*launch, "--capture", url, str(eager_path), "840"],
+                           env=plain, check=True, timeout=30)
+            with Image.open(eager_path) as eager:
+                difference = ImageChops.difference(after.crop(viewport),
+                                                    eager.convert("RGB").crop(viewport))
+                assert difference.getbbox() is None, difference.getbbox()
+            print("M25 PASS: first paint and scroll during stalled HTTP, one open, viewport-only requests, eager pixel parity")
+        finally:
+            for gate in gates.values():
+                gate.set()
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

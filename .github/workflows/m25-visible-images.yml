@@ -1,0 +1,16 @@
+name: M25 viewport image loading
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m25-visible-images.yml'
+      - 'experiments/i486/rust-renderer/m25/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    uses: ./.github/workflows/m24-nowrap.yml
+    with:
+      visible_images: true
