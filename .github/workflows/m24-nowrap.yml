@@ -1,0 +1,97 @@
+name: M24 nowrap in the bitmap browser
+on:
+  push:
+    branches: [experiment/rust-renderer-i486]
+    paths:
+      - '.github/workflows/m24-nowrap.yml'
+      - 'experiments/i486/rust-renderer/m24/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BUILDER: ghcr.io/tuckermclean/monolith-builder@sha256:c8978fe3b56cf6ec1714b1b878997c7082cbf9786caa2b8cbcdbd986169c0daf
+      M23: experiments/i486/rust-renderer/m23
+      M24: experiments/i486/rust-renderer/m24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tuckermclean/stele-browser
+          ref: b6c7f8bbe3553d831e42b978259e194244d9fa2a
+          path: stele
+          persist-credentials: false
+      - name: Prepare the i486 runner and bitmap fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf xvfb xauth python3-websocket
+          mkdir -p out/m24/results out/t01
+          python3 experiments/i486/rust-renderer/t01/generate-fonts.py out/t01
+          python3 experiments/i486/rust-renderer/m13a2/bitmap-import.py out/m24/fonts
+          cp out/m24/fonts/{atlas-manifest.json,*-copyright.txt} out/m24/results/
+      - uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: '50819844134'
+          github-token: ${{ github.token }}
+          path: out/m24/replay-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: m23-css-geometry
+          run-id: '50983035354'
+          github-token: ${{ github.token }}
+          path: out/m24/control
+      - name: Verify the frozen replay and executable
+        run: |
+          debugfs -R 'rdump /corpus out/m24' out/m24/replay-input/target/guest.ext2
+          find out/m24/corpus -type f -print0 | sort -z | xargs -0 sha256sum > out/m24/results/replay-sha256.txt
+          sed 's@out/m23/corpus/@out/m24/corpus/@g' out/m24/control/results/replay-sha256.txt > out/m24/expected.sha256
+          diff -u out/m24/expected.sha256 out/m24/results/replay-sha256.txt
+          test "$(sha256sum out/m24/control/stele-bitmap | cut -d ' ' -f1)" = "$(awk 'NR==1{print $1}' out/m24/control/results/binaries.sha256)"
+          chmod +x out/m24/control/stele-bitmap
+      - name: Link the patched i486 browser
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" bash "$M23/build.sh" --m24 2>&1 | tee out/m24/results/build.log
+      - name: Restore generated file ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" out/m24
+      - name: Check the static ELF and run the bitmap probes
+        run: |
+          set -o pipefail
+          f=out/m24/stele-bitmap
+          readelf -h "$f" | grep ELF32
+          readelf -h "$f" | grep 'Intel 80386'
+          if readelf -l "$f" | grep -q INTERP; then exit 1; fi
+          if readelf -d "$f" | grep -q NEEDED; then exit 1; fi
+          stat -c '%s %n' "$f" out/m24/control/stele-bitmap | tee out/m24/results/sizes.txt
+          qemu-i386 -cpu 486 out/m24/probe | tee out/m24/results/probe.log
+      - name: Reproduce the wrapping bug and check unchanged pixels on frozen pages
+        run: |
+          set -o pipefail
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 800x480x24" python3 "$2" out/m24/corpus out/m24/control/stele-bitmap out/m24/stele-bitmap out/m24/results/fixtures
+          ' _ "$(id -un)" "$M24/test.py" | tee out/m24/results/fixtures.log
+      - name: Measure live public page geometry
+        run: |
+          set -o pipefail
+          python3 "$M23/live.py" out/m24/stele-bitmap out/m24/results/live | tee out/m24/results/live.log
+          python3 "$M23/reference.py" out/m24/results/live | tee out/m24/results/reference.log
+          python3 "$M23/compare.py" out/m24/results/live | tee out/m24/results/geometry.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m24-nowrap
+          path: |
+            out/m24/results/
+            !out/m24/results/fixtures/replay/
+            out/m24/stele-bitmap
+          if-no-files-found: warn
+          retention-days: 90

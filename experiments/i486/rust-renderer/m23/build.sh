@@ -14,6 +14,9 @@ v=experiments/i486/rust-renderer/m20
 w=experiments/i486/rust-renderer/m21
 k=experiments/i486/rust-renderer/m22
 j=experiments/i486/rust-renderer/m23
+if [[ ${1:-} == --m24 ]]; then
+  p=out/m24
+fi
 mkdir -p "$p/results"
 # M11 is the actual frozen C object graph, not the old H01 engine.
 bash experiments/i486/rust-renderer/m11/build.sh
@@ -67,6 +70,9 @@ cp out/m04b/mmap-gfx.a "$p/fast-gfx.a"
 # Instrument the same frozen M09 painter used by M15. No change to the
 # Rust shell, CSS, layout, font or damage policy.
 python3 "$x/patch-paint.py" "$d/src/paint.c" "$p/paint-profile.c"
+if [[ $p == out/m24 ]]; then
+  python3 experiments/i486/rust-renderer/m24/patch-paint.py "$p/paint-profile.c"
+fi
 "$CC" "${flags[@]}" "${inc[@]}" -c "$p/paint-profile.c" -o "$p/paint-profile.o"
 
 cp "$d/src/layout.c" "$p/layout-generated.c"
