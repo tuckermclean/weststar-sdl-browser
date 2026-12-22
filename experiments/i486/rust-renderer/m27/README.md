@@ -33,3 +33,8 @@ retain their original behavior. `M27_CACHE_UA=1` keeps the built-in
 standards-mode stylesheet across navigations while releasing page CSS.
 The CD launcher enables these settings. `M15_PROFILE=1` includes separate
 timings for HTML and stylesheet collection, cascade, layout and raster.
+
+Pass `--resample` to build the additional `out/m27-resample/stele-bitmap`
+candidate. The fast path uses the original four texel weights for exactly
+2:1, axis-aligned ARGB32 reduction on whole or half pixel boundaries.
+Other image transforms use the existing sampler.

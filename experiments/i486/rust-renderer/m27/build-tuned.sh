@@ -5,6 +5,9 @@ cd "$(dirname -- "$0")/../../../.."
 # Run inside the same builder as m23/build.sh, after its --m25 build.
 root=$PWD
 p=out/m27-tuned
+if [[ ${1:-} == --resample ]]; then
+    p=out/m27-resample
+fi
 base=out/m25
 d=out/m09
 m=experiments/i486/rust-renderer/m27
@@ -29,12 +32,25 @@ for source in engine css-generated layout-generated paint-profile; do
 done
 mv "$p/css-generated.o" "$p/css.o"
 "$ar" rcs "$p/browser-doc.a" "$p/css.o"
+gfx=$base/fast-gfx.a
+if [[ ${1:-} == --resample ]]; then
+    cp src/gfx/gfx-pattern.c "$p/pattern.c"
+    python3 "$m/patch-downsample.py" "$p/pattern.c"
+    "$cc" "${flags[@]}" -Os -Isrc/gfx -c "$p/pattern.c" -o "$p/gfx-pattern.o"
+    gfx=$p/fast-gfx.a
+    cp "$base/fast-gfx.a" "$gfx"
+    "$ar" rcs "$gfx" "$p/gfx-pattern.o"
+fi
 "$cc" "${flags[@]}" -r -nostdlib -no-pie -flinker-output=nolto-rel \
     "$p/engine.o" "$base/fallbacks.o" "$base/svg-static.o" \
     "$p/paint-profile.o" "$d/objects/texture.o" "$p/layout-generated.o" \
     "$base/text-native.o" "$d/objects/anim.o" "$d/objects/selection.o" \
-    -Wl,--start-group "$p/browser-doc.a" "${lex[0]}" "$base/fast-gfx.a" -Wl,--end-group \
+    -Wl,--start-group "$p/browser-doc.a" "${lex[0]}" "$gfx" -Wl,--end-group \
     -o "$p/engine-bitmap.o"
+
+# Cargo does not track the contents of external linker inputs.
+digest=$(sha256sum "$p/engine-bitmap.o" | cut -d ' ' -f1)
+cp --remove-destination "$p/engine-bitmap.o" "$p/engine-$digest.o"
 
 cd stele
 mkdir -p /tmp/unwindshim
@@ -42,7 +58,7 @@ ln -sf "$("$cc" -print-file-name=libgcc_eh.a)" /tmp/unwindshim/libunwind.a
 export RUSTFLAGS="-L /tmp/unwindshim -Zunstable-options -Cpanic=immediate-abort"
 cargo rustc --release --offline --locked --config vendor/cargo-config.toml --bin m13 \
     --target targets/i486-monolith-linux-musl.json -Zbuild-std=std,panic_abort -Zjson-target-spec -- \
-    -C "link-arg=$root/$p/engine-bitmap.o" -C link-arg=-Wl,--start-group \
+    -C "link-arg=$root/$p/engine-$digest.o" -C link-arg=-Wl,--start-group \
     -C "link-arg=$("$cc" -print-file-name=libm.a)" \
     -C "link-arg=$("$cc" -print-file-name=libc.a)" \
     -C "link-arg=$("$cc" -print-libgcc-file-name)" \
