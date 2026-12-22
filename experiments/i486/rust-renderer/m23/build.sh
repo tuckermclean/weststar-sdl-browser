@@ -126,6 +126,7 @@ python3 "$v/patch-shell.py" stele/src/bin/m13.rs
 python3 "$w/patch-shell.py" stele/src/bin/m13.rs
 if [[ $p == out/m25 ]]; then
   python3 experiments/i486/rust-renderer/m25/patch-shell.py stele/src/bin/m13.rs
+  python3 experiments/i486/rust-renderer/m26/patch-present.py stele/src/bin/m13.rs stele/src/surface/mem.rs
 fi
 cat "$a/resolve.rs" >> stele/src/bin/m13.rs
 # Experiment-only decode cap / first GIF frame: avoids a 64Mpx allocation on a
