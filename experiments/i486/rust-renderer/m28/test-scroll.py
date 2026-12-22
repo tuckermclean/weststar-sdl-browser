@@ -31,12 +31,16 @@ def grab_document():
     return frame.crop((0, 28, 800, 462))
 
 
-def capture_scroll(binary, url, output, name, steps, full_redraw):
+def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None):
     log = output / f"{name}.log"
     env = os.environ.copy()
     for key in ("M14_FULL_REDRAW", "M18_DEFER_IMAGES", "M28_LEGACY_PRESENT"):
         env.pop(key, None)
-    env.update(M25_EAGER_IMAGES="1", M15_PROFILE="1")
+    env["M15_PROFILE"] = "1"
+    if interrupt == "image":
+        env.pop("M25_EAGER_IMAGES", None)
+    else:
+        env["M25_EAGER_IMAGES"] = "1"
     if full_redraw:
         env["M14_FULL_REDRAW"] = "1"
     with log.open("wb") as trace:
@@ -50,6 +54,39 @@ def capture_scroll(binary, url, output, name, steps, full_redraw):
                 ["xdotool", "search", "--name", "Stele / Weststar M13"], text=True
             ).strip()
             subprocess.run(["xdotool", "windowfocus", window], check=True)
+            if interrupt is not None:
+                start = log.stat().st_size
+                cancelled_kind = "PAINT"
+
+                def send(*arguments):
+                    subprocess.run(["xdotool", *arguments], check=True)
+
+                if interrupt == "scroll":
+                    send("key", "Down")
+                    started = "M28 SCROLL_SHIFT y=60 "
+                    interrupted, final = 60, 120
+                elif interrupt == "resize":
+                    send("windowsize", window, "720", "450")
+                    started = "M29 PAINT_BEGIN y=0 geometry=720x404"
+                    interrupted, final = 0, 60
+                elif interrupt == "reload":
+                    send("key", "F5")
+                    started = "M29 PAINT_BEGIN y=0 geometry=800x434"
+                    interrupted, final = 0, 60
+                elif interrupt == "image":
+                    start = log.read_text().index("M18 FINAL_PRESENT_US")
+                    started = "M13 IMAGE "
+                    interrupted, final = 0, 60
+                    cancelled_kind = "IMAGE"
+                wait_for(process, log, lambda: started in log.read_text()[start:])
+                send("key", "Down")
+                wait_for(process, log, lambda: f"M28 SCROLL_PRESENT y={final} " in log.read_text()[start:])
+                burst = log.read_text()[start:]
+                cancelled = f"M29 {cancelled_kind}_INTERRUPTED y={interrupted}\n"
+                assert cancelled in burst, burst
+                if interrupt == "scroll":
+                    assert "M28 SCROLL_PRESENT y=60 " not in burst, burst
+                return grab_document(), None
             frames = []
             shifts = []
             for key, position in steps:
@@ -85,6 +122,14 @@ def main():
         difference = ImageChops.difference(before, after).getbbox()
         assert difference is None, (y, difference)
 
+    burst_frame, _ = capture_scroll(args.binary, url, args.output, "burst", [], False, "scroll")
+    assert ImageChops.difference(reference[1], burst_frame).getbbox() is None
+    reloaded, _ = capture_scroll(args.binary, url, args.output, "reload", [], False, "reload")
+    assert ImageChops.difference(reference[0], reloaded).getbbox() is None
+    capture_scroll(args.binary, url, args.output, "resize", [], False, "resize")
+    image_frame, _ = capture_scroll(args.binary, url, args.output, "image", [], False, "image")
+    assert ImageChops.difference(reference[0], image_frame).getbbox() is None
+
     fixed = args.output / "fixed.html"
     fixed.write_text("""<!doctype html><style>
 body { margin:0; height:1400px }
@@ -96,7 +141,7 @@ main { margin-top:80px; height:200px; background:#2060a0 }
     assert fixed_shifts == [False], fixed_shifts
     assert frames[0].getpixel((90, 20))[0] > 160
     assert frames[0].getpixel((120, 95))[2] > 140
-    print("M28 PASS: scrolling pixel parity, live X11 shift, and fixed CSS fallback")
+    print("M28 PASS: scrolling pixel parity, fixed CSS fallback, and interruption of scroll, reload, resize and image damage")
 
 
 if __name__ == "__main__":

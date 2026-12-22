@@ -1,19 +1,11 @@
-struct X11Bands<'a> {
-    conn: &'a mut protolith::x11::Connection,
-    window: protolith::x11::WindowId,
-    viewport: Rect,
+const PAINT_INTERRUPTED: i32 = -2;
+
+unsafe extern "C" fn paint_current(ctx: *mut c_void) -> i32 {
+    let progress = &*(ctx as *const BandProgress<'_>);
+    i32::from(progress.ticket.is_none_or(X11Paint::current))
 }
 
-impl X11Bands<'_> {
-    fn upload(&mut self, rgb: &[u8], width: u32, top: u32, rows: u32) -> R<()> {
-        let stride = width as usize * 3;
-        let input = &rgb[top as usize * stride..(top + rows) as usize * stride];
-        let dest = protolith::Rect::new(self.viewport.x, self.viewport.y + top as i32, width, rows);
-        self.conn.present_rgb_at(self.window, input, dest).map_err(err)
-    }
-}
-
-fn present_x11_chrome(app: &App, conn: &mut protolith::x11::Connection,
+fn present_x11_chrome(app: &App, conn: &X11Ui,
                       window: protolith::x11::WindowId, url: &str) -> R<()> {
     let layout = chrome::layout(app.w, app.h);
     let mut packed = layout;
@@ -30,12 +22,12 @@ fn present_x11_chrome(app: &App, conn: &mut protolith::x11::Connection,
         let start = source.y as usize * stride;
         let bytes = &surface.bytes()[start..start + source.h as usize * stride];
         let frame = protolith::Frame::rgba8(bytes, app.w, source.h).map_err(err)?;
-        conn.present_at(window, &frame, target.x, target.y).map_err(err)?;
+        conn.draw(|x| x.present_at(window, &frame, target.x, target.y).map_err(err))?;
     }
     Ok(())
 }
 
-fn present_startup(conn: &mut protolith::x11::Connection,
+fn present_startup(conn: &X11Ui,
                    window: protolith::x11::WindowId, viewport: Rect, message: &str) -> R<()> {
     use stele::surface::{Color, Surface, TextRun};
     let (width, height) = (viewport.w.min(416), viewport.h.min(52));
@@ -50,127 +42,179 @@ fn present_startup(conn: &mut protolith::x11::Connection,
         color: Color::rgb(28, 56, 78), weight: stele::style::computed::FontWeight::Normal,
     });
     let frame = protolith::Frame::rgba8(surface.bytes(), width, height).map_err(err)?;
-    conn.present_at(window, &frame, viewport.x, viewport.y).map_err(err)
+    conn.draw(|x| x.present_at(window, &frame, viewport.x, viewport.y).map_err(err))
 }
 
-fn load_x11_bands(app: &mut App, conn: &mut protolith::x11::Connection,
-                  window: protolith::x11::WindowId) -> R<()> {
-    let start = std::time::Instant::now();
+fn draw_x11_chrome(app: &App, conn: &X11Ui, window: WindowId) -> R<()> {
+    let raw = app.history.current().as_str();
+    let url = if fragment(raw).is_some() {
+        raw
+    } else {
+        app.session.as_ref().map_or(raw, |page| page.final_url.as_str())
+    };
+    present_x11_chrome(app, conn, window, url)
+}
+
+fn refresh(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
+    app.loading = true;
+    app.status = "Loading via Stele...".into();
+    let vp = app.viewport();
+    if app.view.is_none() {
+        conn.draw(|x| x.fill_rect(window, protolith::Rect::from_size(app.w, app.h), 0xffffff).map_err(err))?;
+        present_startup(conn, window, vp, "Opening document")?;
+    }
+    present_x11_chrome(app, conn, window, app.history.current().as_str())?;
+    if let Err(error) = load_x11_bands(app, conn, window) {
+        app.status = format!("Failed: {error}");
+        eprintln!("{}", app.status);
+        app.loading = false;
+        app.present(conn, window)?;
+        if app.view.is_none() {
+            present_startup(conn, window, vp, "Could not open the document")?;
+        }
+    }
+    Ok(())
+}
+
+fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
+    let start = Instant::now();
     let had_document = app.view.take().is_some();
     app.session = None;
+    let vp = app.viewport();
+    let ticket = conn.paint(vp, true, app.h, app.edit.focused);
     let mut page = Session::load(app.history.current(), app.trusted)?;
     page.defer_fixed_images = app.defer_fixed_images;
-    let vp = app.viewport();
     if !had_document {
         present_startup(conn, window, vp, "Applying styles and laying out the page")?;
     }
-    let mut presenter = X11Bands { conn, window, viewport: vp };
-    let mut started = false;
+    let defer = !app.defer_fixed_images && std::env::var_os("M18_DEFER_IMAGES").is_some();
+    if defer { page.resources.preview = 1; }
+    let legacy = std::env::var_os("M28_LEGACY_PRESENT").is_some();
     let mut painted = 0;
     let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32| -> R<()> {
-        if !started && !had_document {
+        if painted == 0 && !had_document {
             let stride = width as usize * 3;
             let band = &rgb[top as usize * stride..(top + rows) as usize * stride];
             if !band.chunks_exact(3).any(|pixel| pixel != &band[..3]) {
                 return Ok(());
             }
-            presenter.upload(rgb, width, 0, top + rows)?;
-        } else {
-            presenter.upload(rgb, width, top, rows)?;
+            ticket.upload(rgb, width, 0, top + rows)?;
+        } else if !legacy || painted == 0 {
+            ticket.upload(rgb, width, top, rows)?;
         }
-        if !started && had_document {
-            let bottom = top + rows;
-            presenter.conn.fill_rect(window,
-                protolith::Rect::new(vp.x, vp.y + bottom as i32, vp.w, vp.h - bottom),
-                0xffffff).map_err(err)?;
+        if painted == 0 {
+            eprintln!("M18 FIRST_PRESENT_US {} rows={rows}", start.elapsed().as_micros());
         }
         painted += 1;
-        if !started {
-            eprintln!("M18 FIRST_PRESENT_US {} rows={rows}", start.elapsed().as_micros());
-            started = true;
-        }
         Ok(())
     };
-    let view = page.render_with(vp.w, vp.h, 0, None, None, Some((&mut sink, true)))?;
-    if painted == 0 {
-        presenter.upload(&view.rgb, view.w, 0, view.h)?;
-        eprintln!("M18 FIRST_PRESENT_US {} rows={}", start.elapsed().as_micros(), view.h);
+    let mut view = page.render_with(vp.w, vp.h, 0, None, None, Some((&mut sink, true, Some(&ticket))))?;
+    if (legacy || painted == 0) && !view.needs_repaint {
+        ticket.upload(&view.rgb, view.w, 0, view.h)?;
+        if painted == 0 {
+            eprintln!("M18 FIRST_PRESENT_US {} rows={}", start.elapsed().as_micros(), view.h);
+        }
     }
-    drop(presenter);
+    if defer && (page.resources.saw_images || view.needs_repaint) {
+        page.close();
+        if !view.needs_repaint && ticket.current() {
+            eprintln!("M18 PREVIEW_PRESENT_US {}", start.elapsed().as_micros());
+            page.resources.preview = 2;
+            let mut overlay = |rgb: &[u8], width: u32, top: u32, rows: u32|
+                ticket.upload(rgb, width, top, rows);
+            view = page.render_with(vp.w, vp.h, 0, None, Some(view),
+                                    Some((&mut overlay, true, Some(&ticket))))?;
+        } else {
+            view.needs_repaint = true;
+        }
+    }
+    page.resources.preview = 0;
+    page.resources.css_replay.clear();
+    view.needs_repaint |= !ticket.complete();
 
     app.status = format!("Weststar | y={} / {}", view.scroll, view.doc_height);
+    let done = !view.needs_repaint;
     app.view = Some(view);
     app.session = Some(page);
-    app.loading = false;
-    present_x11_chrome(app, conn, window, app.session.as_ref().unwrap().final_url.as_str())?;
-    eprintln!("M28 PRESENT bands={painted}");
-    eprintln!("M18 FINAL_PRESENT_US {}", start.elapsed().as_micros());
+    app.loading = !done;
+    if done {
+        if let Some(anchor) = fragment(app.history.current().as_str()) {
+            if let Ok(y) = app.session.as_ref().unwrap().fragment_scroll(anchor) {
+                repaint_x11(app, conn, window, y, false)?;
+            }
+        }
+        draw_x11_chrome(app, conn, window)?;
+        eprintln!("M28 PRESENT bands={painted}");
+        eprintln!("M18 FINAL_PRESENT_US {}", start.elapsed().as_micros());
+    }
     Ok(())
 }
 
-fn redraw_x11_image(app: &mut App, conn: &mut protolith::x11::Connection,
-                    window: protolith::x11::WindowId, damage: i32) -> R<()> {
-    let viewport = app.viewport();
+fn redraw_x11_image(app: &mut App, conn: &X11Ui, _window: WindowId, damage: i32) -> R<()> {
+    let vp = app.viewport();
     let (Some(page), Some(view)) = (&app.session, &mut app.view) else { return Ok(()); };
-    let mut presenter = X11Bands { conn, window, viewport };
+    let ticket = conn.paint(vp, false, app.h, app.edit.focused);
+    ticket.position(view.scroll, view.doc_height - view.h,
+                    unsafe { m29_can_preview(page.doc) } != 0)?;
     let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
-        presenter.upload(rgb, width, top, rows);
-    let mut progress = BandProgress { sink: &mut sink, width: view.w, all: true, error: None };
+        ticket.upload(rgb, width, top, rows);
+    let mut progress = BandProgress {
+        sink: &mut sink, width: view.w, all: true, error: None, ticket: Some(&ticket),
+    };
     let damage = if std::env::var_os("M28_FULL_IMAGE_REDRAW").is_some() { -1 } else { damage };
     let mut rows = 0;
     let actual = unsafe {
-        m28_repaint_image(page.doc, view.scroll as i32, view.rgb.as_mut_ptr(), view.rgb.len(),
-            damage, &mut rows, band_ready, (&mut progress as *mut BandProgress<'_>).cast())
+        m29_paint(page.doc, view.scroll as i32, view.scroll as i32, view.rgb.as_mut_ptr(), view.rgb.len(),
+            &mut rows, band_ready, (&mut progress as *mut BandProgress<'_>).cast(), damage, paint_current)
     };
-    if let Some(error) = progress.error {
-        return Err(error);
-    }
-    if actual != view.scroll as i32 {
+    if let Some(error) = progress.error { return Err(error); }
+    if actual == PAINT_INTERRUPTED || !ticket.complete() {
+        view.needs_repaint = true;
+        eprintln!("M29 IMAGE_INTERRUPTED y={}", view.scroll);
+    } else if actual == view.scroll as i32 {
+        eprintln!("M28 IMAGE_DAMAGE rows={rows}");
+    } else {
         return Err("image repaint failed".into());
     }
-    eprintln!("M28 IMAGE_DAMAGE rows={rows}");
     Ok(())
 }
 
-fn scroll_x11(app: &mut App, conn: &mut protolith::x11::Connection,
-              window: protolith::x11::WindowId, step: i32) -> R<()> {
+fn repaint_x11(app: &mut App, conn: &X11Ui, window: WindowId, scroll: u32, reset: bool) -> R<()> {
     let vp = app.viewport();
-    let (Some(page), Some(old)) = (&mut app.session, &app.view) else { return Ok(()); };
-    let y = (i64::from(old.scroll) + i64::from(step)).clamp(0, i64::from(old.doc_height - old.h)) as u32;
-    if y == old.scroll {
-        return Ok(());
-    }
-    let start = std::time::Instant::now();
-    let shift = if (old.w, old.h) == (vp.w, vp.h) && !old.needs_repaint &&
-        std::env::var_os("M14_FULL_REDRAW").is_none()
-    {
-        unsafe { m28_scroll_delta(page.doc, y as i32, old.scroll as i32) }
-    } else {
-        0
+    let Some(page) = &mut app.session else { return Ok(()); };
+    let start = Instant::now();
+    let ticket = conn.paint(vp, reset, app.h, app.edit.focused);
+    let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
+        ticket.upload(rgb, width, top, rows);
+    let result = page.render_with(vp.w, vp.h, scroll, None, app.view.take(),
+                                  Some((&mut sink, true, Some(&ticket))));
+    let mut view = match result {
+        Ok(view) => view,
+        Err(error) => {
+            app.status = error;
+            app.loading = false;
+            return app.present(conn, window);
+        }
     };
-    if shift != 0 {
-        let area = protolith::Rect::new(vp.x, vp.y, vp.w, vp.h);
-        conn.scroll(window, area, 0, -shift).map_err(err)?;
+    view.needs_repaint |= !ticket.complete();
+    let (done, y, height) = (!view.needs_repaint, view.scroll, view.doc_height);
+    app.view = Some(view);
+    if done {
+        app.loading = false;
+        app.status = format!("Weststar | y={y} / {height}");
+        draw_x11_chrome(app, conn, window)?;
         if std::env::var_os("M15_PROFILE").is_some() {
-            eprintln!("M28 SCROLL_SHIFT y={y} delta={shift} us={}", start.elapsed().as_micros());
+            eprintln!("M28 SCROLL_PRESENT y={y} us={}", start.elapsed().as_micros());
         }
     }
-
-    let mut presenter = X11Bands { conn, window, viewport: vp };
-    let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
-        presenter.upload(rgb, width, top, rows);
-    let view = page.render_with(vp.w, vp.h, y, None, app.view.take(), Some((&mut sink, true)))?;
-    app.status = format!("Weststar | y={} / {}", view.scroll, view.doc_height);
-    app.view = Some(view);
-    let raw = app.history.current().as_str();
-    let url = if fragment(raw).is_some() {
-        raw
-    } else {
-        app.session.as_ref().map_or(raw, |session| session.final_url.as_str())
-    };
-    present_x11_chrome(app, conn, window, url)?;
-    if std::env::var_os("M15_PROFILE").is_some() {
-        eprintln!("M28 SCROLL_PRESENT y={y} us={}", start.elapsed().as_micros());
-    }
     Ok(())
+}
+
+fn same_document_x11(app: &mut App, conn: &X11Ui, window: WindowId) -> R<bool> {
+    let Some(page) = &app.session else { return Ok(false); };
+    let raw = app.history.current().as_str();
+    if without_fragment(raw) != without_fragment(page.final_url.as_str()) { return Ok(false); }
+    let y = page.fragment_scroll(fragment(raw).unwrap_or(""))?;
+    repaint_x11(app, conn, window, y, false)?;
+    Ok(true)
 }

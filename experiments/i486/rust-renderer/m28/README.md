@@ -29,6 +29,14 @@ scrolls paint fresh bands. Fixed-position content and pending image visibility
 still follow the painter's existing full-redraw rules. `test-scroll.py`
 checks the X11 pixels against a full repaint at the same positions.
 
+An X11 input thread polls the connection while the browser thread paints.
+The input thread can shift already presented rows during a repaint. The
+browser thread drops obsolete paint output, abandons the old paint at a box
+or band boundary, and repaints the latest viewport. Queued input also
+preempts navigation, resize and image-damage paints. All document and
+renderer state stays on the browser thread. No extra viewport buffer is
+needed for the input thread.
+
 Run `m27/build-tuned.sh --incremental` in the pinned builder after
 `m23/build.sh --m25`. The CD uses `out/m28/stele-bitmap` as
 `/weststar/stele-weststar-tuned`. An optional `M28_CARGO_TARGET_DIR` points

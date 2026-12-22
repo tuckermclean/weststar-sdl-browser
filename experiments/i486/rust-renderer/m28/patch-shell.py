@@ -92,15 +92,16 @@ for path in (connection, pixels):
 checksum.write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
 decl = "    fn m13_hit(doc:*mut c_void,scroll:i32,x:i32,y:i32,out:*mut c_char,cap:usize)->i32;"
-edit(shell, decl, """    fn m28_scroll_delta(doc:*const c_void,scroll:i32,previous:i32)->i32;
-    fn m28_repaint_image(doc:*mut c_void,scroll:i32,rgb:*mut u8,len:usize,damage:i32,rows:*mut i32,band:unsafe extern "C" fn(*mut c_void,*const u8,usize,i32,i32)->i32,ctx:*mut c_void)->i32;
+edit(shell, decl, """    fn m29_can_preview(doc:*const c_void)->i32;
+    fn m29_paint(doc:*mut c_void,scroll:i32,previous:i32,rgb:*mut u8,len:usize,rows:*mut i32,band:unsafe extern "C" fn(*mut c_void,*const u8,usize,i32,i32)->i32,ctx:*mut c_void,damage:i32,keep:unsafe extern "C" fn(*mut c_void)->i32)->i32;
 """ + decl)
 edit(shell, "type BandSink<'a> = dyn FnMut(&[u8],u32,u32)->R<()>+'a;",
      "type BandSink<'a> = dyn FnMut(&[u8],u32,u32,u32)->R<()>+'a;")
 edit(shell, "struct BandProgress<'a> {sink:&'a mut BandSink<'a>,width:u32,error:Option<String>}",
-     "struct BandProgress<'a> {sink:&'a mut BandSink<'a>,width:u32,all:bool,error:Option<String>}")
+     "struct BandProgress<'a> {sink:&'a mut BandSink<'a>,width:u32,all:bool,error:Option<String>,ticket:Option<&'a X11Paint<'a>>}")
 edit(shell, "    // A uniform fill is not the first document content.",
-     """    if progress.all {
+     """    if progress.ticket.is_some_and(|ticket| !ticket.current()) { return 0; }
+    if progress.all {
         progress.error = (progress.sink)(bytes, progress.width, top as u32, rows as u32).err();
         return i32::from(progress.error.is_none());
     }
@@ -108,45 +109,41 @@ edit(shell, "    // A uniform fill is not the first document content.",
 edit(shell, "    progress.error=(progress.sink)(bytes,progress.width,(top+rows) as u32).err();",
      "    progress.error=(progress.sink)(bytes,progress.width,0,(top+rows) as u32).err();")
 edit(shell, "sink:Option<&'a mut BandSink<'a>>)->R<View>",
-     "sink:Option<(&'a mut BandSink<'a>,bool)>)->R<View>")
+     "sink:Option<(&'a mut BandSink<'a>,bool,Option<&'a X11Paint<'a>>)>)->R<View>")
 edit(shell, "let actual=if let Some(sink)=sink {\n            let mut progress=BandProgress{sink,width:w,error:None};",
-     "let actual=if let Some((sink,all))=sink {\n            let mut progress=BandProgress{sink,width:w,all,error:None};")
+     """let actual=if let Some((sink,all,ticket))=sink {
+            let mut progress=BandProgress{sink,width:w,all,error:None,ticket};""")
+edit(shell, """            let result=unsafe{m18_paint(self.doc,scroll as i32,prior,rgb.as_mut_ptr(),rgb.len(),&mut rows,band_ready,(&mut progress as *mut BandProgress<'_>).cast())};""",
+     """            let ctx = (&mut progress as *mut BandProgress<'_>).cast();
+            let result = if let Some(ticket) = ticket {
+                if std::env::var_os("M15_PROFILE").is_some() {
+                    eprintln!("M29 PAINT_BEGIN y={scroll} geometry={w}x{h}");
+                }
+                ticket.position(scroll, dh as u32 - h, reuse &&
+                                unsafe { m29_can_preview(self.doc) } != 0)?;
+                unsafe { m29_paint(self.doc, scroll as i32, prior, rgb.as_mut_ptr(), rgb.len(),
+                                   &mut rows, band_ready, ctx, 0, paint_current) }
+            } else {
+                unsafe { m18_paint(self.doc, scroll as i32, prior, rgb.as_mut_ptr(), rgb.len(),
+                                   &mut rows, band_ready, ctx) }
+            };""")
+edit(shell, '        if actual<0||actual as u32!=scroll{return Err("paint failed".into());}',
+     """        if actual == PAINT_INTERRUPTED {
+            eprintln!("M29 PAINT_INTERRUPTED y={scroll}");
+            return Ok(View{needs_repaint:true,w,h,scroll,doc_height:dh as u32,rgb,link:None});
+        }
+        if actual<0||actual as u32!=scroll{return Err("paint failed".into());}""")
 edit(shell, "let mut sink=|rgb:&[u8],w:u32,rows:u32|->R<()> {",
      "let mut sink=|rgb:&[u8],w:u32,_top:u32,rows:u32|->R<()> {")
 edit(shell, "page.render_with(vp.w,vp.h,0,None,None,Some(&mut sink))?",
-     "page.render_with(vp.w,vp.h,0,None,None,Some((&mut sink,false)))?")
+     "page.render_with(vp.w,vp.h,0,None,None,Some((&mut sink,false,None)))?")
 
 anchor = "struct ImageResponse {"
-edit(shell, anchor, impl.read_text() + "\n" + anchor)
-edit(shell, """    let surface = app.compose_rgb(app.history.current().as_str(), None);
-    let chrome_frame = protolith::Frame::rgba8(surface.bytes(), w, h).map_err(err)?;
-    if !had_document {
-        conn.fill_rect(window, protolith::Rect::new(0, 0, w, h), 0xffffff).map_err(err)?;
-    }
-    for area in [layout.top, layout.status] {
-        conn.present_rect(window, &chrome_frame,
-            protolith::Rect::new(area.x, area.y, area.w, area.h)).map_err(err)?;
-    }
-    drop(surface);""", """    if !had_document {
-        conn.fill_rect(window, protolith::Rect::new(0, 0, w, h), 0xffffff).map_err(err)?;
-        present_startup(conn, window, layout.viewport, "Opening document")?;
-    }
-    present_x11_chrome(app, conn, window, app.history.current().as_str())?;""")
-edit(shell, "    let mut publish=|surface:&MemSurface, first_rows:Option<u32>|->R<()> {", """    if fragment(app.history.current().as_str()).is_none() &&
-        (app.defer_fixed_images || std::env::var_os("M18_DEFER_IMAGES").is_none()) &&
-        std::env::var_os("M28_LEGACY_PRESENT").is_none() {
-        if let Err(error) = load_x11_bands(app, conn, window) {
-            app.status = format!("Failed: {error}");
-            eprintln!("{}", app.status);
-            app.loading = false;
-            app.present(conn, window)?;
-            if app.view.is_none() {
-                present_startup(conn, window, layout.viewport, "Could not open the document")?;
-            }
-        }
-        return Ok(());
-    }
-    let mut publish=|surface:&MemSurface, first_rows:Option<u32>|->R<()> {""")
+edit(shell, anchor, impl.with_name("x11-input.rs").read_text() + "\n" + impl.read_text() + "\n" + anchor)
+source = shell.read_text()
+start = source.index("fn refresh(")
+end = source.index("use std::cell::Cell;", start)
+shell.write_text(source[:start] + source[end:])
 
 edit(shell, "    fn service(&mut self, app: &mut App) -> R<bool> {\n        let mut redraw = false;",
      "    fn service(&mut self, app: &mut App) -> R<i32> {\n        let mut damage = 0;")
@@ -178,15 +175,77 @@ edit(shell, "        if images.service(&mut app)? {\n            app.present(&mu
             redraw_x11_image(&mut app, &mut conn, window, damage)?;
         }""")
 
+edit(shell, "fn present(&self,conn:&mut protolith::x11::Connection,window:protolith::x11::WindowId)->R<()> {",
+     "fn present(&self,conn:&X11Ui,window:protolith::x11::WindowId)->R<()> {")
+edit(shell, "        conn.present(window,&frame).map_err(err)",
+     "        conn.draw(|x| x.present(window,&frame).map_err(err))")
+edit(shell, """    use protolith::x11::{Connection,WindowOptions};
+    let mut conn=Connection::open().map_err(err)?;
+    let window=conn.create_window(WindowOptions::new(app.w,app.h).title("Stele / Weststar M13").class("stele-weststar","SteleWeststar")).map_err(err)?;""",
+     """    let conn = X11Ui::open(app.w, app.h)?;
+    let window = conn.shared.window;""")
+edit(shell, """    refresh(&mut app,&mut conn,window)?;
+    loop {
+        let damage = images.service(&mut app)?;
+        if damage != 0 {
+            redraw_x11_image(&mut app, &mut conn, window, damage)?;
+        }
+        let first=if images.pending.is_some() {
+            match conn.wait_event_timeout(std::time::Duration::from_millis(25)).map_err(err)? {
+                Some(event)=>event,
+                None=>continue,
+            }
+        }else{
+            conn.wait_event().map_err(err)?
+        };
+        let mut batch=vec![first];
+        while let Some(ev)=conn.poll_event().map_err(err)? {batch.push(ev);}""",
+     """    refresh(&mut app, &conn, window)?;
+    loop {
+        let first = match conn.event(Some(Duration::ZERO))? {
+            Some(event) => event,
+            None => {
+                if let Some(view) = app.view.as_ref().filter(|view| view.needs_repaint) {
+                    let y = view.scroll;
+                    repaint_x11(&mut app, &conn, window, y, false)?;
+                    continue;
+                }
+                let damage = images.service(&mut app)?;
+                if damage != 0 {
+                    redraw_x11_image(&mut app, &conn, window, damage)?;
+                    continue;
+                }
+                let timeout = images.pending.is_some().then(|| Duration::from_millis(25));
+                let Some(event) = conn.event(timeout)? else { continue; };
+                event
+            }
+        };
+        let mut batch=vec![first];
+        while let Some(event)=conn.event(Some(Duration::ZERO))? {batch.push(event);}""")
+edit(shell, '                    if let Err(e)=app.reflow(scroll){app.view=None;app.status=e;}',
+     '                    repaint_x11(&mut app, &conn, window, scroll, true)?;\n                    continue;')
 edit(shell, """                XIntent::ScrollBy(d)=>{
                     if let Some(v)=&app.view{
                         let y=(v.scroll as i64+d as i64).clamp(0,(v.doc_height-v.h) as i64) as u32;
                         if y!=v.scroll{if let Err(e)=app.reflow(y){app.status=e;}}
                     }
                 },""", """                XIntent::ScrollBy(d) => {
-                    if let Err(error) = scroll_x11(&mut app, &mut conn, window, d) {
-                        app.status = error;
-                        app.present(&mut conn, window)?;
+                    if let Some(view) = &app.view {
+                        let y = scroll_target(view.scroll, view.doc_height - view.h, d);
+                        if y != view.scroll {
+                            repaint_x11(&mut app, &conn, window, y, false)?;
+                        }
                     }
                     continue;
                 },""")
+# Local anchors have the same live painter as wheel and keyboard scrolls.
+source = shell.read_text()
+start = source.index("fn run_x11(")
+end = source.index("fn run()->R<()>", start)
+loop = source[start:end].replace("app.same_document()", "same_document_x11(&mut app, &conn, window)")
+loop = loop.replace("if reload{refresh(&mut app,&mut conn,window)?;}else{app.present(&mut conn,window)?;}",
+                    "if reload { refresh(&mut app, &conn, window)?; } else { draw_x11_chrome(&app, &conn, window)?; }")
+shell.write_text(source[:start] + loop + source[end:])
+
+edit(shell, "                // Only the X11 thread touches C state. A reply from a",
+     "                // Only the browser thread touches C state. A reply from a")

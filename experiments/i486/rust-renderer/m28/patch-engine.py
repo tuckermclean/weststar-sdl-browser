@@ -43,15 +43,9 @@ edit(engine, clamp, """static gboolean can_shift_pixels(const m13_doc *d, int sc
            abs(scroll - previous) < d->height;
 }
 
-int m28_scroll_delta(const m13_doc *d, int scroll, int previous)
+int m29_can_preview(const m13_doc *d)
 {
-    if (!d || d != active) return 0;
-    if (!can_shift_pixels(d, scroll, previous)) return 0;
-    if (d->cache.defer_fixed_images) {
-        for (unsigned i = 0; i < d->cache.count; i++)
-            if (d->cache.entries[i].visible) return 0;
-    }
-    return scroll - previous;
+    return d && d == active && d->scroll_reuse;
 }
 
 """ + clamp)
@@ -98,10 +92,58 @@ edit(engine, mark, """int m18_paint(m13_doc *d,int scroll,int previous,uint8_t *
     return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,0);
 }
 
-int m28_repaint_image(m13_doc *d,int scroll,uint8_t *rgb,size_t len,int image_damage,
-                     int *paint_rows,m18_band_fn band,void *ctx){
-    if (!image_damage) return -1;
-    return paint(d,scroll,scroll,rgb,len,paint_rows,band,ctx,image_damage);
+int m29_paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,
+              int *paint_rows,m18_band_fn band,void *ctx,int damage,m29_keep_fn keep)
+{
+    return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,damage,keep);
 }
 
 """ + mark)
+
+# Keep the normal reference bands and let an interactive paint stop before
+# publishing a partial band. The painter still unwinds every CSS group.
+edit(engine, "static int paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,",
+     """typedef int (*m29_keep_fn)(void *);
+static m29_keep_fn keep_painting;
+static void *keep_context;
+
+gboolean m29_paint_continue(void)
+{
+    return !keep_painting || keep_painting(keep_context);
+}
+
+static int paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,""")
+edit(engine, "                 int *paint_rows,m18_band_fn band,void *ctx,int image_damage){",
+     "                 int *paint_rows,m18_band_fn band,void *ctx,int image_damage,m29_keep_fn keep){")
+edit(engine, "        if(!dirty[top]){top++;continue;}",
+     """        if (keep && !keep(ctx)) return -2;
+        if(!dirty[top]){top++;continue;}""")
+edit(engine, """        d->recording_band = 1u << (top / BAND_H);
+        ns_paint(g,d->root,NULL);
+        d->recording_band = 0;""",
+     """        d->recording_band = 1u << (top / BAND_H);
+        keep_painting = keep;
+        keep_context = ctx;
+        ns_paint(g,d->root,NULL);
+        keep_painting = NULL;
+        keep_context = NULL;
+        d->recording_band = 0;
+        if (keep && !keep(ctx)) {
+            gfx_destroy(g);
+            gfx_surface_destroy(s);
+            return -2;
+        }""")
+edit(engine, "        if(band&&!band(ctx,rgb,len,top,rows))band=NULL;",
+     """        if (band && !band(ctx,rgb,len,top,rows)) {
+            if (keep) return -2;
+            band = NULL;
+        }""")
+edit(engine, "return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,0);",
+     "return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,0,NULL);")
+painter = Path(sys.argv[3])
+edit(painter, "/* Recursive painter: culling, stacking, transforms, opacity/blend groups, clips, scrollbars. */",
+     """extern gboolean m29_paint_continue(void);
+
+/* Recursive painter: culling, stacking, transforms, opacity/blend groups, clips, scrollbars. */""")
+edit(painter, "    M16_SCOPE(WALK);\n    if (!b) return;",
+     "    M16_SCOPE(WALK);\n    if (!b || !m29_paint_continue()) return;")
