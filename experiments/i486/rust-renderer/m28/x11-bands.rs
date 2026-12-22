@@ -1,4 +1,5 @@
 const PAINT_INTERRUPTED: i32 = -2;
+const IMAGE_RELAYOUT: i32 = -2;
 
 unsafe extern "C" fn paint_current(ctx: *mut c_void) -> i32 {
     let progress = &*(ctx as *const BandProgress<'_>);
@@ -130,7 +131,7 @@ fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
     }
     page.resources.preview = 0;
     page.resources.css_replay.clear();
-    view.needs_repaint |= !ticket.complete();
+    view.needs_repaint = view.needs_repaint || !ticket.complete(&view.rgb)?;
 
     app.status = format!("Weststar | y={} / {}", view.scroll, view.doc_height);
     let done = !view.needs_repaint;
@@ -150,9 +151,20 @@ fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
     Ok(())
 }
 
-fn redraw_x11_image(app: &mut App, conn: &X11Ui, _window: WindowId, damage: i32) -> R<()> {
+fn redraw_x11_image(app: &mut App, conn: &X11Ui, window: WindowId, damage: i32) -> R<()> {
     let vp = app.viewport();
     let (Some(page), Some(view)) = (&app.session, &mut app.view) else { return Ok(()); };
+    if damage == IMAGE_RELAYOUT {
+        let scroll = view.scroll;
+        if unsafe { m30_relayout_images(page.doc) } == 0 {
+            return refresh(app, conn, window);
+        }
+        view.pending_rows.fill(1);
+        view.needs_repaint = true;
+        repaint_x11(app, conn, window, scroll, true)?;
+        eprintln!("M30 IMAGE_LAYOUT");
+        return Ok(());
+    }
     let ticket = conn.paint(vp, false, app.h, app.edit.focused);
     ticket.position(view.scroll, view.doc_height - view.h,
                     unsafe { m29_can_preview(page.doc) } != 0)?;
@@ -165,10 +177,11 @@ fn redraw_x11_image(app: &mut App, conn: &X11Ui, _window: WindowId, damage: i32)
     let mut rows = 0;
     let actual = unsafe {
         m29_paint(page.doc, view.scroll as i32, view.scroll as i32, view.rgb.as_mut_ptr(), view.rgb.len(),
-            &mut rows, band_ready, (&mut progress as *mut BandProgress<'_>).cast(), damage, paint_current)
+            &mut rows, band_ready, (&mut progress as *mut BandProgress<'_>).cast(), damage,
+            paint_current, view.pending_rows.as_mut_ptr())
     };
     if let Some(error) = progress.error { return Err(error); }
-    if actual == PAINT_INTERRUPTED || !ticket.complete() {
+    if actual == PAINT_INTERRUPTED || (actual == view.scroll as i32 && !ticket.complete(&view.rgb)?) {
         view.needs_repaint = true;
         eprintln!("M29 IMAGE_INTERRUPTED y={}", view.scroll);
     } else if actual == view.scroll as i32 {
@@ -196,7 +209,7 @@ fn repaint_x11(app: &mut App, conn: &X11Ui, window: WindowId, scroll: u32, reset
             return app.present(conn, window);
         }
     };
-    view.needs_repaint |= !ticket.complete();
+    view.needs_repaint = view.needs_repaint || !ticket.complete(&view.rgb)?;
     let (done, y, height) = (!view.needs_repaint, view.scroll, view.doc_height);
     app.view = Some(view);
     if done {

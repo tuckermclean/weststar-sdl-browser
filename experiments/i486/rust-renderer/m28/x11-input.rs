@@ -5,6 +5,33 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use protolith::x11::{Connection, Event, WindowId, WindowOptions};
 
+const MAX_PAINT_ROWS: usize = 600;
+
+struct X11Shown {
+    viewport: Rect,
+    scroll: u32,
+    rows: [bool; MAX_PAINT_ROWS],
+}
+
+impl X11Shown {
+    fn at(&self, viewport: Rect, scroll: u32) -> bool {
+        self.viewport == viewport && self.scroll == scroll
+    }
+
+    fn shift_rows(&mut self, scroll: u32) {
+        let height = self.viewport.h as usize;
+        let overlap = self.scroll.abs_diff(scroll) as usize;
+        if scroll > self.scroll {
+            self.rows.copy_within(overlap..height, 0);
+            self.rows[height - overlap..height].fill(false);
+        } else {
+            self.rows.copy_within(..height - overlap, overlap);
+            self.rows[..overlap].fill(false);
+        }
+        self.scroll = scroll;
+    }
+}
+
 #[derive(Clone, Copy)]
 struct X11Preview {
     viewport: Rect,
@@ -19,7 +46,7 @@ struct X11Preview {
 struct X11Input {
     events: VecDeque<(Event, u32)>,
     preview: Option<X11Preview>,
-    shown: Option<(Rect, u32)>,
+    shown: Option<X11Shown>,
     closed: bool,
     error: Option<String>,
 }
@@ -108,11 +135,29 @@ impl X11Paint<'_> {
         self.epoch == self.ui.shared.epoch.load(Ordering::Acquire)
     }
 
-    // Freeze the preview before accepting RGB as the next paint's base.
-    fn complete(&self) -> bool {
-        let mut input = self.ui.shared.input.lock().unwrap();
-        input.preview = None;
-        self.current()
+    // Preview scrolling can discard rows that the CPU still has, for example
+    // when the user reverses direction before the renderer catches up.
+    fn complete(&self, rgb: &[u8]) -> R<bool> {
+        let height = self.viewport.h as usize;
+        loop {
+            let (top, end) = {
+                let mut input = self.ui.shared.input.lock().unwrap();
+                if !self.current() { return Ok(false); }
+                let Some(preview) = input.preview else { return Ok(false); };
+                if let Some(shown) = input.shown.as_ref().filter(|shown| shown.at(self.viewport, preview.scroll)) {
+                    let Some(top) = shown.rows[..height].iter().position(|&row| !row) else {
+                        input.preview = None;
+                        return Ok(true);
+                    };
+                    let limit = (top + 128).min(height);
+                    let end = top + shown.rows[top..limit].iter().take_while(|&&row| !row).count();
+                    (top, end)
+                } else {
+                    (0, height.min(128))
+                }
+            };
+            self.upload(rgb, self.viewport.w, top as u32, (end - top) as u32)?;
+        }
     }
 
     fn position(&self, scroll: u32, max_scroll: u32, shiftable: bool) -> R<()> {
@@ -134,14 +179,16 @@ impl X11Paint<'_> {
         if !self.current() { return Ok(()); }
         let Some(preview) = input.preview else { return Ok(()); };
         let mut conn = shared.conn.lock().unwrap();
-        if input.shown != Some((viewport, preview.scroll)) {
+        if !input.shown.as_ref().is_some_and(|shown| shown.at(viewport, preview.scroll)) {
             conn.fill_rect(shared.window, x11_rect(viewport), 0xffffff).map_err(err)?;
-            input.shown = Some((viewport, preview.scroll));
+            input.shown = Some(X11Shown { viewport, scroll: preview.scroll, rows: [false; MAX_PAINT_ROWS] });
         }
         let stride = width as usize * 3;
         let bytes = &rgb[top as usize * stride..(top + rows) as usize * stride];
         let dest = protolith::Rect::new(viewport.x, viewport.y + top as i32, width, rows);
-        conn.present_rgb_at(shared.window, bytes, dest).map_err(err)
+        conn.present_rgb_at(shared.window, bytes, dest).map_err(err)?;
+        input.shown.as_mut().unwrap().rows[top as usize..(top + rows) as usize].fill(true);
+        Ok(())
     }
 }
 
@@ -154,7 +201,8 @@ fn x11_rect(rect: Rect) -> protolith::Rect {
 }
 
 fn shift_x11(shared: &X11Shared, input: &mut X11Input, preview: X11Preview) -> R<()> {
-    let Some((rect, previous)) = input.shown else { return Ok(()); };
+    let Some(shown) = &mut input.shown else { return Ok(()); };
+    let (rect, previous) = (shown.viewport, shown.scroll);
     if !preview.shiftable || rect != preview.viewport || previous == preview.scroll {
         return Ok(());
     }
@@ -167,7 +215,7 @@ fn shift_x11(shared: &X11Shared, input: &mut X11Input, preview: X11Preview) -> R
     let top = if delta > 0 { rect.h - uncovered } else { 0 };
     conn.fill_rect(shared.window,
         protolith::Rect::new(rect.x, rect.y + top as i32, rect.w, uncovered), 0xffffff).map_err(err)?;
-    input.shown = Some((rect, preview.scroll));
+    shown.shift_rows(preview.scroll);
     if std::env::var_os("M15_PROFILE").is_some() {
         eprintln!("M28 SCROLL_SHIFT y={} delta={delta} us={}", preview.scroll, start.elapsed().as_micros());
     }

@@ -93,8 +93,27 @@ checksum.write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
 decl = "    fn m13_hit(doc:*mut c_void,scroll:i32,x:i32,y:i32,out:*mut c_char,cap:usize)->i32;"
 edit(shell, decl, """    fn m29_can_preview(doc:*const c_void)->i32;
-    fn m29_paint(doc:*mut c_void,scroll:i32,previous:i32,rgb:*mut u8,len:usize,rows:*mut i32,band:unsafe extern "C" fn(*mut c_void,*const u8,usize,i32,i32)->i32,ctx:*mut c_void,damage:i32,keep:unsafe extern "C" fn(*mut c_void)->i32)->i32;
+    fn m30_relayout_images(doc:*mut c_void)->i32;
+    fn m29_paint(doc:*mut c_void,scroll:i32,previous:i32,rgb:*mut u8,len:usize,rows:*mut i32,band:unsafe extern "C" fn(*mut c_void,*const u8,usize,i32,i32)->i32,ctx:*mut c_void,damage:i32,keep:unsafe extern "C" fn(*mut c_void)->i32,pending:*mut u8)->i32;
 """ + decl)
+edit(shell, "    needs_repaint: bool,", "    needs_repaint: bool,\n    pending_rows: [u8; MAX_PAINT_ROWS],")
+edit(shell, "rgb:Vec::new(),link});", "rgb:Vec::new(),link,pending_rows:[0; MAX_PAINT_ROWS]});")
+edit(shell, """        let (prior,mut rgb)=match previous {
+            Some(v) if v.w==w&&v.h==h&&v.rgb.len()==(w*h*3) as usize => (if reuse && !v.needs_repaint {v.scroll as i32}else{-1},v.rgb),
+            _=>(-1,vec![if sink.is_some(){255u8}else{0u8};(w*h*3) as usize]),
+        };""",
+     """        let interactive = sink.as_ref().is_some_and(|(_, _, ticket)| ticket.is_some());
+        let (prior, mut rgb, mut pending_rows) = match previous {
+            Some(v) if v.w == w && v.h == h && v.rgb.len() == (w * h * 3) as usize => {
+                let prior = if reuse && (interactive || !v.needs_repaint) { v.scroll as i32 } else { -1 };
+                (prior, v.rgb, v.pending_rows)
+            }
+            _ => (-1, vec![if sink.is_some() { 255 } else { 0 }; (w * h * 3) as usize],
+                  [0; MAX_PAINT_ROWS]),
+        };""")
+edit(shell, "        Ok(View{needs_repaint:false,w,h,scroll,doc_height:dh as u32,rgb,link:None})",
+     """        if !interactive { pending_rows.fill(0); }
+        Ok(View{needs_repaint:false,w,h,scroll,doc_height:dh as u32,rgb,link:None,pending_rows})""")
 edit(shell, "type BandSink<'a> = dyn FnMut(&[u8],u32,u32)->R<()>+'a;",
      "type BandSink<'a> = dyn FnMut(&[u8],u32,u32,u32)->R<()>+'a;")
 edit(shell, "struct BandProgress<'a> {sink:&'a mut BandSink<'a>,width:u32,error:Option<String>}",
@@ -103,7 +122,7 @@ edit(shell, "    // A uniform fill is not the first document content.",
      """    if progress.ticket.is_some_and(|ticket| !ticket.current()) { return 0; }
     if progress.all {
         progress.error = (progress.sink)(bytes, progress.width, top as u32, rows as u32).err();
-        return i32::from(progress.error.is_none());
+        return i32::from(progress.error.is_none() && progress.ticket.is_none_or(X11Paint::current));
     }
     // A uniform fill is not the first document content.""")
 edit(shell, "    progress.error=(progress.sink)(bytes,progress.width,(top+rows) as u32).err();",
@@ -122,7 +141,7 @@ edit(shell, """            let result=unsafe{m18_paint(self.doc,scroll as i32,pr
                 ticket.position(scroll, dh as u32 - h, reuse &&
                                 unsafe { m29_can_preview(self.doc) } != 0)?;
                 unsafe { m29_paint(self.doc, scroll as i32, prior, rgb.as_mut_ptr(), rgb.len(),
-                                   &mut rows, band_ready, ctx, 0, paint_current) }
+                                   &mut rows, band_ready, ctx, 0, paint_current, pending_rows.as_mut_ptr()) }
             } else {
                 unsafe { m18_paint(self.doc, scroll as i32, prior, rgb.as_mut_ptr(), rgb.len(),
                                    &mut rows, band_ready, ctx) }
@@ -130,7 +149,7 @@ edit(shell, """            let result=unsafe{m18_paint(self.doc,scroll as i32,pr
 edit(shell, '        if actual<0||actual as u32!=scroll{return Err("paint failed".into());}',
      """        if actual == PAINT_INTERRUPTED {
             eprintln!("M29 PAINT_INTERRUPTED y={scroll}");
-            return Ok(View{needs_repaint:true,w,h,scroll,doc_height:dh as u32,rgb,link:None});
+            return Ok(View{needs_repaint:true,w,h,scroll,doc_height:dh as u32,rgb,link:None,pending_rows});
         }
         if actual<0||actual as u32!=scroll{return Err("paint failed".into());}""")
 edit(shell, "let mut sink=|rgb:&[u8],w:u32,rows:u32|->R<()> {",
@@ -249,3 +268,7 @@ shell.write_text(source[:start] + loop + source[end:])
 
 edit(shell, "                // Only the X11 thread touches C state. A reply from a",
      "                // Only the browser thread touches C state. A reply from a")
+
+edit(shell, "                        unsafe { m25_finish_image(page.doc, ticket, ptr::null()) };",
+     """                        let failed = unsafe { m25_finish_image(page.doc, ticket, ptr::null()) };
+                        if failed == IMAGE_RELAYOUT || damage == 0 { damage = failed; }""")

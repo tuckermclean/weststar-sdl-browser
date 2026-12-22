@@ -93,9 +93,9 @@ edit(engine, mark, """int m18_paint(m13_doc *d,int scroll,int previous,uint8_t *
 }
 
 int m29_paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,
-              int *paint_rows,m18_band_fn band,void *ctx,int damage,m29_keep_fn keep)
+              int *paint_rows,m18_band_fn band,void *ctx,int damage,m29_keep_fn keep,uint8_t *pending)
 {
-    return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,damage,keep);
+    return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,damage,keep,pending);
 }
 
 """ + mark)
@@ -114,7 +114,20 @@ gboolean m29_paint_continue(void)
 
 static int paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,""")
 edit(engine, "                 int *paint_rows,m18_band_fn band,void *ctx,int image_damage){",
-     "                 int *paint_rows,m18_band_fn band,void *ctx,int image_damage,m29_keep_fn keep){")
+     "                 int *paint_rows,m18_band_fn band,void *ctx,int image_damage,m29_keep_fn keep,uint8_t *pending){")
+edit(engine, "    uint8_t dirty[MAX_H]={0};",
+     """    uint8_t scratch_dirty[MAX_H] = {0};
+    // An interactive caller keeps this mask with the RGB viewport. A row is
+    // clean only after the relevant paint band completed.
+    uint8_t *dirty = pending ? pending : scratch_dirty;""")
+edit(engine, "        if(paint_rows)*paint_rows=0;return scroll;",
+     "        /* Resume any rows left dirty by an interrupted paint at this position. */")
+edit(engine, "            mark_rows(dirty,h,h-delta,h,0);",
+     """            memmove(dirty, dirty + delta, (size_t)(h - delta));
+            mark_rows(dirty,h,h-delta,h,0);""")
+edit(engine, "            mark_rows(dirty,h,0,-delta,0);",
+     """            memmove(dirty - delta, dirty, (size_t)(h + delta));
+            mark_rows(dirty,h,0,-delta,0);""")
 edit(engine, "        if(!dirty[top]){top++;continue;}",
      """        if (keep && !keep(ctx)) return -2;
         if(!dirty[top]){top++;continue;}""")
@@ -137,9 +150,10 @@ edit(engine, "        if(band&&!band(ctx,rgb,len,top,rows))band=NULL;",
      """        if (band && !band(ctx,rgb,len,top,rows)) {
             if (keep) return -2;
             band = NULL;
-        }""")
+        }
+        memset(dirty + top, 0, (size_t)rows);""")
 edit(engine, "return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,0);",
-     "return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,0,NULL);")
+     "return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,0,NULL,NULL);")
 painter = Path(sys.argv[3])
 edit(painter, "/* Recursive painter: culling, stacking, transforms, opacity/blend groups, clips, scrollbars. */",
      """extern gboolean m29_paint_continue(void);

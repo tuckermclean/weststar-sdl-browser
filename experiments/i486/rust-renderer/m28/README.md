@@ -6,10 +6,13 @@ band. On an empty window, it shows the opening and layout stages until the
 first visible content is ready. The full document stays available for scroll
 and link hit tests.
 
-Fixed-size image elements and paint-only CSS backgrounds load on demand by
-default in the live X11 browser, including pages opened from the CD. Set
-`M25_EAGER_IMAGES=1` to compare eager loading, or `M27_EAGER_BACKGROUNDS=1`
-to keep CSS backgrounds eager.
+The live X11 browser paints styled content before fetching external images,
+including pages opened from the CD. Fixed-size images and CSS backgrounds
+load on demand. Images needed for intrinsic dimensions also start after the
+first paint, with visible images first. If a decoded size changes layout,
+the browser updates the existing document with the actual dimensions.
+Set `M25_EAGER_IMAGES=1` to compare eager loading or
+`M30_EAGER_INTRINSIC=1` to fetch layout-dependent images before painting.
 
 When a delayed image becomes visible, the renderer remembers the paint bands
 where it found that placeholder. A decoded image invalidates those bands in
@@ -35,7 +38,10 @@ browser thread drops obsolete paint output, abandons the old paint at a box
 or band boundary, and repaints the latest viewport. Queued input also
 preempts navigation, resize and image-damage paints. All document and
 renderer state stays on the browser thread. No extra viewport buffer is
-needed for the input thread.
+needed for the input thread. The RGB buffer keeps the rows that finished
+painting when interrupted. A row mask follows those pixels through subsequent
+scrolls. The browser redraws overlapping rows only when marked dirty by image
+changes or CSS effects, and reuploads cached rows lost during a preview shift.
 
 Run `m27/build-tuned.sh --incremental` in the pinned builder after
 `m23/build.sh --m25`. The CD uses `out/m28/stele-bitmap` as

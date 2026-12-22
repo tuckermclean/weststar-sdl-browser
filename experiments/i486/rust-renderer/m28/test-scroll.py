@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -31,7 +32,7 @@ def grab_document():
     return frame.crop((0, 28, 800, 462))
 
 
-def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None):
+def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None, first_frame=None):
     log = output / f"{name}.log"
     env = os.environ.copy()
     for key in ("M14_FULL_REDRAW", "M18_DEFER_IMAGES", "M28_LEGACY_PRESENT"):
@@ -39,6 +40,7 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
     env["M15_PROFILE"] = "1"
     if interrupt == "image":
         env.pop("M25_EAGER_IMAGES", None)
+        env["M30_EAGER_INTRINSIC"] = "1"
     else:
         env["M25_EAGER_IMAGES"] = "1"
     if full_redraw:
@@ -65,6 +67,18 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
                     send("key", "Down")
                     started = "M28 SCROLL_SHIFT y=60 "
                     interrupted, final = 60, 120
+                elif interrupt == "after_band":
+                    send("key", "Page_Down")
+                    region = (0, 30, 800, 110)
+                    expected = first_frame.crop(region)
+                    wait_for(process, log, lambda: not ImageChops.difference(
+                        expected, grab_document().crop(region)).getbbox())
+                    started = "M29 PAINT_BEGIN y=480 "
+                    interrupted, final = 480, 540
+                elif interrupt == "reverse":
+                    send("key", "Down")
+                    started = "M28 SCROLL_SHIFT y=60 "
+                    interrupted, final = 60, 0
                 elif interrupt == "resize":
                     send("windowsize", window, "720", "450")
                     started = "M29 PAINT_BEGIN y=0 geometry=720x404"
@@ -79,13 +93,19 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
                     interrupted, final = 0, 60
                     cancelled_kind = "IMAGE"
                 wait_for(process, log, lambda: started in log.read_text()[start:])
-                send("key", "Down")
+                send("key", "Up" if interrupt == "reverse" else "Down")
                 wait_for(process, log, lambda: f"M28 SCROLL_PRESENT y={final} " in log.read_text()[start:])
                 burst = log.read_text()[start:]
                 cancelled = f"M29 {cancelled_kind}_INTERRUPTED y={interrupted}\n"
                 assert cancelled in burst, burst
                 if interrupt == "scroll":
                     assert "M28 SCROLL_PRESENT y=60 " not in burst, burst
+                if interrupt in ("scroll", "after_band"):
+                    rows = re.search(rf"M14 SCROLL y={final} rows=(\d+)", burst)
+                    assert rows and 0 < int(rows[1]) < 434, burst
+                if interrupt == "image":
+                    # Another deferred resource can finish after the scroll.
+                    wait_for(process, log, lambda: not ImageChops.difference(first_frame, grab_document()).getbbox())
                 return grab_document(), None
             frames = []
             shifts = []
@@ -112,22 +132,28 @@ def main():
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    steps = [("Down", 60), ("Down", 120), ("Up", 60), ("Up", 0), ("Page_Down", 480)]
+    steps = [("Down", 60), ("Down", 120), ("Up", 60), ("Up", 0), ("Page_Down", 480), ("Down", 540)]
     url = args.wikipedia.as_uri()
     reference, full_shifts = capture_scroll(args.binary, url, args.output, "full", steps, True)
     candidate, shifts = capture_scroll(args.binary, url, args.output, "incremental", steps, False)
     assert not any(full_shifts), full_shifts
-    assert shifts == [True, True, True, True, False], shifts
+    assert shifts == [True, True, True, True, False, True], shifts
     for (_, y), before, after in zip(steps, reference, candidate):
         difference = ImageChops.difference(before, after).getbbox()
         assert difference is None, (y, difference)
 
     burst_frame, _ = capture_scroll(args.binary, url, args.output, "burst", [], False, "scroll")
     assert ImageChops.difference(reference[1], burst_frame).getbbox() is None
+    after_band, _ = capture_scroll(args.binary, url, args.output, "after-band", [],
+                                   False, "after_band", first_frame=reference[4])
+    assert ImageChops.difference(reference[5], after_band).getbbox() is None
+    reversed_frame, _ = capture_scroll(args.binary, url, args.output, "reverse", [], False, "reverse")
+    assert ImageChops.difference(reference[3], reversed_frame).getbbox() is None
     reloaded, _ = capture_scroll(args.binary, url, args.output, "reload", [], False, "reload")
     assert ImageChops.difference(reference[0], reloaded).getbbox() is None
     capture_scroll(args.binary, url, args.output, "resize", [], False, "resize")
-    image_frame, _ = capture_scroll(args.binary, url, args.output, "image", [], False, "image")
+    image_frame, _ = capture_scroll(args.binary, url, args.output, "image", [],
+                                    False, "image", first_frame=reference[0])
     assert ImageChops.difference(reference[0], image_frame).getbbox() is None
 
     fixed = args.output / "fixed.html"
