@@ -79,9 +79,10 @@ fi
 echo "WARM_SERVER $browser" >&3
 for page in "$@"; do
     case "$page" in
-        simple|flex-grid) duration=36 ;;
+        simple|flex-grid) duration=14 ;;
         wikipedia-486) duration=65 ;;
         zen-214) duration=81 ;;
+        webp) duration=36 ;;
         *) exit 2 ;;
     esac
     url="http://127.0.0.1:8080/warm/$page.html"
@@ -89,7 +90,7 @@ for page in "$@"; do
     case "$browser" in
         weststar) M25_VISIBLE_IMAGES=1 M15_PROFILE=1 ./stele-weststar --trusted-network --x11 "$url" >"$log" 2>&1 & ;;
         weststar-base) M25_VISIBLE_IMAGES=1 M15_PROFILE=1 ./stele-weststar-baseline --trusted-network --x11 "$url" >"$log" 2>&1 & ;;
-        weststar-tuned) M25_VISIBLE_IMAGES=1 M15_PROFILE=1 ./stele-weststar-tuned --trusted-network --x11 "$url" >"$log" 2>&1 & ;;
+        weststar-tuned) M25_VISIBLE_IMAGES=1 M27_DEFER_BACKGROUNDS=1 M27_CACHE_UA=1 M15_PROFILE=1 ./stele-weststar-tuned --trusted-network --x11 "$url" >"$log" 2>&1 & ;;
         dillo) "$loader" --library-path "$libs" "$system/usr/bin/dillo" -f -g 800x480+0+0 "$url" >"$log" 2>&1 & ;;
     esac
     child=$!

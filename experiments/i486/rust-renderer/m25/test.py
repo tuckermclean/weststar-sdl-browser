@@ -19,14 +19,17 @@ PAGE = """<!doctype html><meta charset="utf-8">
 body { margin:0; font:16px/24px Helvetica,sans-serif; background:white }
 #top, #lower { height:24px; background:#32a050 }
 #lower { background:#c07030 }
-img { display:block; width:160px; height:80px }
+img, .picture { display:block; width:160px; height:80px }
+.picture { background-size:100% 100%; background-repeat:no-repeat }
+#first { background-image:url(first.png) }
+#second { background-image:url(second.png) }
 .spacer { height: 800px }
 </style>
 <div id="top">Text and layout should be ready even while the image is held.</div>
-<img src="first.png" width="160" height="80" alt="First">
+{first}
 <div class="spacer"></div>
 <div id="lower">The second image is below the fold.</div>
-<img src="second.png" width="160" height="80" alt="Second">
+{second}
 <div class="spacer"></div>
 """
 
@@ -35,11 +38,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=lambda value: Path(value).resolve())
     parser.add_argument("output", type=lambda value: Path(value).resolve())
+    parser.add_argument("--backgrounds", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     site = args.output / "site"
     site.mkdir(exist_ok=True)
-    (site / "index.html").write_text(PAGE)
+    page = PAGE
+    for name in ("first", "second"):
+        if args.backgrounds:
+            image = f'<div class="picture" id="{name}"></div>'
+        else:
+            image = f'<img src="{name}.png" width="160" height="80" alt="{name.title()}">'
+        page = page.replace("{" + name + "}", image)
+    (site / "index.html").write_text(page)
     colors = {"first.png": (210, 30, 60), "second.png": (40, 80, 215)}
     for name, color in colors.items():
         # Deliberately differ from the specified display size.
@@ -66,8 +77,11 @@ def main():
 
     launch = ["qemu-i386", "-cpu", "486", str(args.binary), "--trusted-network"]
     plain = os.environ.copy()
-    for name in ("M18_DEFER_IMAGES", "M25_VISIBLE_IMAGES"):
+    for name in ("M18_DEFER_IMAGES", "M25_VISIBLE_IMAGES", "M27_DEFER_BACKGROUNDS"):
         plain.pop(name, None)
+    deferred = plain | {"M25_VISIBLE_IMAGES": "1"}
+    if args.backgrounds:
+        deferred["M27_DEFER_BACKGROUNDS"] = "1"
     log_path = args.output / "x11.log"
     viewport = (0, 28, 800, 462)
     with http.server.ThreadingHTTPServer(
@@ -77,7 +91,7 @@ def main():
         thread.start()
         url = f"http://127.0.0.1:{server.server_port}/index.html"
         process = subprocess.Popen([*launch, "--x11", url],
-                                   env=plain | {"M25_VISIBLE_IMAGES": "1"},
+                                   env=deferred,
                                    stdout=log, stderr=log)
 
         def wait_for(condition, label, seconds=8):

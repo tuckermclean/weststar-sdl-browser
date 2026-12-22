@@ -1,0 +1,59 @@
+--- before
++++ after
+@@ -443,13 +443,17 @@
+         if(ns_css_stylesheet_has_container_rules(g_ptr_array_index(sheets,i)))candidate=TRUE;
+     GHashTable *last=NULL;
+     unsigned passes=0;
++    uint64_t cascade_time=0, layout_time=0;
+     gboolean converged=TRUE;
+     ns_css_set_container_map(NULL);
+     for(unsigned i=0;i<3;i++){
+         ns_css_container_features_begin();
++        uint64_t start=d->profile ? now_us() : 0;
+         d->styles=ns_css_compute_scoped(d->dom,(const ns_css_stylesheet *const*)sheets->pdata,NULL,sheets->len);
+         if(!d->styles)break;
++        if(d->profile){ uint64_t t=now_us(); cascade_time+=t-start; start=t; }
+         d->root=ns_layout_build(d->dom,d->styles,w,NULL,0,0,&d->cache,NULL);
++        if(d->profile)layout_time+=now_us()-start;
+         passes++;
+         if(!d->root||getenv("M22_NO_CQ")||(!candidate&&!ns_css_container_units_seen()))break;
+         GHashTable *next=ns_css_container_map_new();
+@@ -471,6 +475,7 @@
+     }
+     ns_css_set_container_map(NULL);
+     if(last)g_hash_table_destroy(last);
++    if(d->profile)fprintf(stderr,"M27 PROFILE cascade_us=%llu layout_us=%llu\n",(unsigned long long)cascade_time,(unsigned long long)layout_time);
+     fprintf(stderr,"M22 CASCADE_LAYOUT passes=%u converged=%d\n",passes,converged);
+ }
+ /* Opt-in geometry trace. One entry per principal element box, including
+@@ -528,6 +533,8 @@
+     if(!d)return NULL;
+     d->cache.defer_fixed_images = defer_fixed_images &&
+         (g_str_has_prefix(base, "https://") || g_str_has_prefix(base, "http://"));
++    d->profile=getenv("M15_PROFILE")!=NULL;
++    uint64_t opened=d->profile ? now_us() : 0;
+     d->cache.defer_backgrounds = d->cache.defer_fixed_images &&
+         getenv("M27_DEFER_BACKGROUNDS") != NULL;
+     active=d;d->width=w;d->height=h;d->cache.fetch=fetch;d->cache.ctx=ctx;
+@@ -542,6 +549,7 @@
+     ns_css_set_viewport(w,h);ns_paint_register_font_oracle();
+     ns_css_relayout_enter();ns_css_set_doc_base(base);ns_css_style_element_cache_begin();
+     GPtrArray *sheets=g_ptr_array_new();collect(d,sheets,base);
++    if(d->profile)fprintf(stderr,"M27 PROFILE html_and_sheets_us=%llu\n",(unsigned long long)(now_us()-opened));
+     m22_cascade_layout(d,sheets,w);
+     ns_css_relayout_leave();
+     for(guint i=0;i<sheets->len;i++){
+@@ -635,9 +643,12 @@
+     if(paint_rows)*paint_rows=painted;
+     if(d->profile)prep=now_us()-t0;
+     ns_paint_set_js(NULL);ns_paint_set_anim(NULL);
++    const gboolean short_first_band = band && previous < 0 && !d->risk_count &&
++                                      !d->local_effects && !d->global_effects;
+     for(int top=0;top<h;){
+         if(!dirty[top]){top++;continue;}
+-        int end=((top/BAND_H)+1)*BAND_H;if(end>h)end=h;
++        int end=(short_first_band && top==0) ? 64 : ((top/BAND_H)+1)*BAND_H;
++        if(end>h)end=h;
+         int last=top+1;while(last<end&&dirty[last])last++;
+         int rows=last-top;
+         uint64_t t=d->profile?now_us():0;
