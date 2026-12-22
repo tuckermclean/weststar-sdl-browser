@@ -32,9 +32,10 @@ ns_image_cache_peek(ns_image_cache *cache, const char *url)
 ns_image *
 m25_image_placeholder(ns_image_cache *cache, const char *url)
 {
-    if (!cache->defer_fixed_images || !url ||
-        (!g_str_has_prefix(url, "https://") && !g_str_has_prefix(url, "http://")))
+    if (!cache->defer_fixed_images || !url || g_str_has_prefix(url, "data:"))
         return ns_image_cache_peek(cache, url);
+    /* Keep relative keys usable. Stele resolves every request against the
+     * document URL and applies the same policy as the synchronous fetch. */
     struct image_entry *entry = image_cache_entry(cache, url);
     return entry && (!entry->attempted || entry->img.loaded) ? &entry->img : NULL;
 }

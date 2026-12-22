@@ -42,7 +42,9 @@ replace("m13_fetch fetch,void *ctx){\n    if(active",
 # The private ABI header still declares M13's original signature. Give the
 # changed entry point a new name instead of relying on implicit arguments.
 replace("m13_doc *m13_open(const", "m13_doc *m25_open(const")
-replace("    active=d;d->width=w;", "    d->cache.defer_fixed_images = defer_fixed_images != 0;\n    active=d;d->width=w;")
+replace("    active=d;d->width=w;", """    d->cache.defer_fixed_images = defer_fixed_images &&
+        (g_str_has_prefix(base, "https://") || g_str_has_prefix(base, "http://"));
+    active=d;d->width=w;""")
 replace("    uint8_t dirty[MAX_H]={0};",
         "    previous = m25_prepare_paint(d, scroll, previous);\n    uint8_t dirty[MAX_H]={0};")
 path.write_text(source)

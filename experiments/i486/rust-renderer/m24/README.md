@@ -17,3 +17,9 @@ unwrapped text, explicit breaks and an ordinary wrapping control. It runs
 against the frozen M23 executable and the candidate. The unchanged offline
 corpus is checked for pixel parity, and the live workflow publishes geometry
 and screenshots for GitHub and Google News.
+
+In the local i486 run the fixture grid measured 140 px, matching Chromium.
+The frozen M23 control measured 912 px. All four frozen viewports matched
+pixel for pixel. The live GitHub footer measured 999 px, compared with
+36,305 px in M23 and 997 px in the JS-disabled Chromium reference. These
+public-page measurements use separate live captures.
