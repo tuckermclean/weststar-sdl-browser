@@ -92,7 +92,8 @@ for path in (connection, pixels):
 checksum.write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
 decl = "    fn m13_hit(doc:*mut c_void,scroll:i32,x:i32,y:i32,out:*mut c_char,cap:usize)->i32;"
-edit(shell, decl, """    fn m28_repaint_image(doc:*mut c_void,scroll:i32,rgb:*mut u8,len:usize,damage:i32,rows:*mut i32,band:unsafe extern "C" fn(*mut c_void,*const u8,usize,i32,i32)->i32,ctx:*mut c_void)->i32;
+edit(shell, decl, """    fn m28_scroll_delta(doc:*const c_void,scroll:i32,previous:i32)->i32;
+    fn m28_repaint_image(doc:*mut c_void,scroll:i32,rgb:*mut u8,len:usize,damage:i32,rows:*mut i32,band:unsafe extern "C" fn(*mut c_void,*const u8,usize,i32,i32)->i32,ctx:*mut c_void)->i32;
 """ + decl)
 edit(shell, "type BandSink<'a> = dyn FnMut(&[u8],u32,u32)->R<()>+'a;",
      "type BandSink<'a> = dyn FnMut(&[u8],u32,u32,u32)->R<()>+'a;")
@@ -176,3 +177,16 @@ edit(shell, "        if images.service(&mut app)? {\n            app.present(&mu
         if damage != 0 {
             redraw_x11_image(&mut app, &mut conn, window, damage)?;
         }""")
+
+edit(shell, """                XIntent::ScrollBy(d)=>{
+                    if let Some(v)=&app.view{
+                        let y=(v.scroll as i64+d as i64).clamp(0,(v.doc_height-v.h) as i64) as u32;
+                        if y!=v.scroll{if let Err(e)=app.reflow(y){app.status=e;}}
+                    }
+                },""", """                XIntent::ScrollBy(d) => {
+                    if let Err(error) = scroll_x11(&mut app, &mut conn, window, d) {
+                        app.status = error;
+                        app.present(&mut conn, window)?;
+                    }
+                    continue;
+                },""")

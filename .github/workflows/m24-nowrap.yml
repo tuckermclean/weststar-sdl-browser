@@ -38,7 +38,7 @@ jobs:
       - name: Prepare the i486 runner and bitmap fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf xvfb xauth python3-websocket xdotool x11-utils
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs fonts-liberation python3-pil iproute2 xfonts-75dpi xfonts-100dpi pcf2bdf xvfb xauth python3-websocket xdotool x11-utils x11-apps
           mkdir -p "$OUTPUT/results" out/t01
           python3 experiments/i486/rust-renderer/t01/generate-fonts.py out/t01
           python3 experiments/i486/rust-renderer/m13a2/bitmap-import.py "$OUTPUT/fonts"
@@ -129,6 +129,10 @@ jobs:
           ' _ "$(id -un)" experiments/i486/rust-renderer/m28/test-startup.py \
             out/m28/stele-bitmap "$OUTPUT/results/incremental-startup" \
             | tee "$OUTPUT/results/incremental-startup.log"
+          xvfb-run -a -s "-screen 0 800x480x16 -noreset" \
+            python3 experiments/i486/rust-renderer/m28/test-scroll.py out/m28/stele-bitmap \
+            out/m24/corpus/wikipedia-486/index.html "$OUTPUT/results/incremental-scroll" \
+            | tee "$OUTPUT/results/incremental-scroll.log"
           cp out/m28/stele-bitmap "$OUTPUT/results/stele-bitmap-incremental"
       - name: Measure live public page geometry
         if: ${{ !inputs.visible_images }}

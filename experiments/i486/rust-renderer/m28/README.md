@@ -23,6 +23,12 @@ The X11 client packs document RGB directly into the destination pixel
 format. Browser controls fit in a separate strip buffer. This avoids
 allocating and uploading a second full-window frame for each image update.
 
+For scrolls where the renderer can reuse pixels, the X server shifts the
+overlap before the renderer paints the uncovered rows and CSS damage. Other
+scrolls paint fresh bands. Fixed-position content and pending image visibility
+still follow the painter's existing full-redraw rules. `test-scroll.py`
+checks the X11 pixels against a full repaint at the same positions.
+
 Run `m27/build-tuned.sh --incremental` in the pinned builder after
 `m23/build.sh --m25`. The CD uses `out/m28/stele-bitmap` as
 `/weststar/stele-weststar-tuned`. An optional `M28_CARGO_TARGET_DIR` points

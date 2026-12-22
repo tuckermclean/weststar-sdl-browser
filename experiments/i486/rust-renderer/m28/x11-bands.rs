@@ -131,3 +131,46 @@ fn redraw_x11_image(app: &mut App, conn: &mut protolith::x11::Connection,
     eprintln!("M28 IMAGE_DAMAGE rows={rows}");
     Ok(())
 }
+
+fn scroll_x11(app: &mut App, conn: &mut protolith::x11::Connection,
+              window: protolith::x11::WindowId, step: i32) -> R<()> {
+    let vp = app.viewport();
+    let (Some(page), Some(old)) = (&mut app.session, &app.view) else { return Ok(()); };
+    let y = (i64::from(old.scroll) + i64::from(step)).clamp(0, i64::from(old.doc_height - old.h)) as u32;
+    if y == old.scroll {
+        return Ok(());
+    }
+    let start = std::time::Instant::now();
+    let shift = if (old.w, old.h) == (vp.w, vp.h) && !old.needs_repaint &&
+        std::env::var_os("M14_FULL_REDRAW").is_none()
+    {
+        unsafe { m28_scroll_delta(page.doc, y as i32, old.scroll as i32) }
+    } else {
+        0
+    };
+    if shift != 0 {
+        let area = protolith::Rect::new(vp.x, vp.y, vp.w, vp.h);
+        conn.scroll(window, area, 0, -shift).map_err(err)?;
+        if std::env::var_os("M15_PROFILE").is_some() {
+            eprintln!("M28 SCROLL_SHIFT y={y} delta={shift} us={}", start.elapsed().as_micros());
+        }
+    }
+
+    let mut presenter = X11Bands { conn, window, viewport: vp };
+    let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
+        presenter.upload(rgb, width, top, rows);
+    let view = page.render_with(vp.w, vp.h, y, None, app.view.take(), Some((&mut sink, true)))?;
+    app.status = format!("Weststar | y={} / {}", view.scroll, view.doc_height);
+    app.view = Some(view);
+    let raw = app.history.current().as_str();
+    let url = if fragment(raw).is_some() {
+        raw
+    } else {
+        app.session.as_ref().map_or(raw, |session| session.final_url.as_str())
+    };
+    present_x11_chrome(app, conn, window, url)?;
+    if std::env::var_os("M15_PROFILE").is_some() {
+        eprintln!("M28 SCROLL_PRESENT y={y} us={}", start.elapsed().as_micros());
+    }
+    Ok(())
+}

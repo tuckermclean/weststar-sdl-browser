@@ -36,6 +36,26 @@ edit(images, "        return visible && stored;",
             return -1;
         return (int)entry->paint_bands;""")
 
+clamp = """/* Called only after the completed band's temporary surface is destroyed."""
+edit(engine, clamp, """static gboolean can_shift_pixels(const m13_doc *d, int scroll, int previous)
+{
+    return d->scroll_reuse && previous >= 0 && previous <= d->doc_height - d->height &&
+           abs(scroll - previous) < d->height;
+}
+
+int m28_scroll_delta(const m13_doc *d, int scroll, int previous)
+{
+    if (!d || d != active) return 0;
+    if (!can_shift_pixels(d, scroll, previous)) return 0;
+    if (d->cache.defer_fixed_images) {
+        for (unsigned i = 0; i < d->cache.count; i++)
+            if (d->cache.entries[i].visible) return 0;
+    }
+    return scroll - previous;
+}
+
+""" + clamp)
+
 signature = """int m18_paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,int *paint_rows,m18_band_fn band,void *ctx){"""
 edit(engine, signature, """static int paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,
                  int *paint_rows,m18_band_fn band,void *ctx,int image_damage){""")
@@ -67,7 +87,7 @@ edit(engine, """    if(previous>=0&&previous<=d->doc_height-h&&scroll==previous)
         }
     } else if(previous>=0&&previous<=d->doc_height-h&&scroll==previous){""")
 edit(engine, "    }\n    if(d->scroll_reuse&&previous>=0&&previous<=d->doc_height-h&&abs(scroll-previous)<h){",
-     "    } else if(d->scroll_reuse&&previous>=0&&previous<=d->doc_height-h&&abs(scroll-previous)<h){")
+     "    } else if(can_shift_pixels(d, scroll, previous)){")
 edit(engine, "        ns_paint(g,d->root,NULL);",
      """        d->recording_band = 1u << (top / BAND_H);
         ns_paint(g,d->root,NULL);
