@@ -110,9 +110,12 @@ jobs:
           docker run --rm -v "$PWD:/work" -w /work "$BUILDER" \
             bash experiments/i486/rust-renderer/m27/build-tuned.sh --incremental \
             2>&1 | tee "$OUTPUT/results/incremental-build.log"
-          for mode in images backgrounds; do
+          for mode in images backgrounds effect-fallback; do
             options=(--damage)
-            if [[ $mode == backgrounds ]]; then options+=(--backgrounds); fi
+            case "$mode" in
+              backgrounds) options+=(--backgrounds) ;;
+              effect-fallback) options+=(--backgrounds --effect-fallback) ;;
+            esac
             sudo unshare --net -- bash -c '
               ip link set lo up
               exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 800x480x24 -noreset" python3 "$2" "${@:3}"

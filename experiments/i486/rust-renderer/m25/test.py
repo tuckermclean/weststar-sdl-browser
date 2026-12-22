@@ -40,11 +40,14 @@ def main():
     parser.add_argument("output", type=lambda value: Path(value).resolve())
     parser.add_argument("--backgrounds", action="store_true")
     parser.add_argument("--damage", action="store_true")
+    parser.add_argument("--effect-fallback", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     site = args.output / "site"
     site.mkdir(exist_ok=True)
     page = PAGE
+    if args.effect_fallback:
+        page = page.replace("</style>", "body { transform:translateX(0px) }\n</style>")
     for name in ("first", "second"):
         if args.backgrounds:
             image = f'<div class="picture" id="{name}"></div>'
@@ -149,7 +152,11 @@ def main():
                     lambda: re.findall(r"M28 IMAGE_DAMAGE rows=(\d+)", log_path.read_text()),
                     "visible image did not use damage tracking",
                 )
-                assert 0 < int(updates[-1]) <= 256, log_path.read_text()
+                rows = int(updates[-1])
+                if args.effect_fallback:
+                    assert rows == viewport[3] - viewport[1], log_path.read_text()
+                else:
+                    assert 0 < rows <= 256, log_path.read_text()
 
             eager_path = args.output / "eager-reference.png"
             subprocess.run([*launch, "--capture", url, str(eager_path), "840"],
