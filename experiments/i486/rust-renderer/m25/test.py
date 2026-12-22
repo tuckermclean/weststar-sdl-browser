@@ -39,6 +39,7 @@ def main():
     parser.add_argument("binary", type=lambda value: Path(value).resolve())
     parser.add_argument("output", type=lambda value: Path(value).resolve())
     parser.add_argument("--backgrounds", action="store_true")
+    parser.add_argument("--damage", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     site = args.output / "site"
@@ -134,22 +135,35 @@ def main():
             gates["first.png"].set()
             assert seen["second.png"].wait(8), log_path.read_text()
             gates["second.png"].set()
-            after = wait_for(lambda: screen_with_pixel((90, 140), colors["second.png"]),
-                             "the visible image did not repaint after its response")
-            after.save(args.output / "second-image-loaded.png")
+            wait_for(lambda: screen_with_pixel((90, 140), colors["second.png"]),
+                     "the visible image did not repaint after its response")
             with request_lock:
                 assert requests == {"index.html": 1, "first.png": 1, "second.png": 1}, requests
             trace = log_path.read_text()
             assert trace.count("M13 OPEN ") == 1, trace
             assert trace.count("M22 CASCADE_LAYOUT passes=1") == 1, trace
+            if args.damage:
+                bands = re.search(r"M28 PRESENT bands=(\d+)", trace)
+                assert bands and int(bands[1]) > 1, trace
+                updates = wait_for(
+                    lambda: re.findall(r"M28 IMAGE_DAMAGE rows=(\d+)", log_path.read_text()),
+                    "visible image did not use damage tracking",
+                )
+                assert 0 < int(updates[-1]) <= 256, log_path.read_text()
 
             eager_path = args.output / "eager-reference.png"
             subprocess.run([*launch, "--capture", url, str(eager_path), "840"],
                            env=plain, check=True, timeout=30)
             with Image.open(eager_path) as eager:
-                difference = ImageChops.difference(after.crop(viewport),
-                                                    eager.convert("RGB").crop(viewport))
-                assert difference.getbbox() is None, difference.getbbox()
+                reference = eager.convert("RGB").crop(viewport)
+
+                def settled_frame():
+                    frame = ImageGrab.grab()
+                    difference = ImageChops.difference(frame.crop(viewport), reference)
+                    return frame if difference.getbbox() is None else None
+
+                final = wait_for(settled_frame, "repainted viewport differs from eager reference")
+                final.save(args.output / "second-image-loaded.png")
             print("M25 PASS: first paint and scroll during stalled HTTP, one open, viewport-only requests, eager pixel parity")
         finally:
             for gate in gates.values():

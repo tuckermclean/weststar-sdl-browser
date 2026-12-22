@@ -1,0 +1,99 @@
+struct X11Bands<'a> {
+    conn: &'a mut protolith::x11::Connection,
+    window: protolith::x11::WindowId,
+    viewport: Rect,
+}
+
+impl X11Bands<'_> {
+    fn upload(&mut self, rgb: &[u8], width: u32, top: u32, rows: u32) -> R<()> {
+        let stride = width as usize * 3;
+        let input = &rgb[top as usize * stride..(top + rows) as usize * stride];
+        let dest = protolith::Rect::new(self.viewport.x, self.viewport.y + top as i32, width, rows);
+        self.conn.present_rgb_at(self.window, input, dest).map_err(err)
+    }
+}
+
+fn present_x11_chrome(app: &App, conn: &mut protolith::x11::Connection,
+                      window: protolith::x11::WindowId, url: &str) -> R<()> {
+    let layout = chrome::layout(app.w, app.h);
+    let mut packed = layout;
+    packed.status.y = layout.top.h as i32;
+    let edit = app.edit.focused.then_some((app.edit.buffer.as_str(), app.edit.cursor));
+    let state = chrome::ChromeState {
+        url, edit, status: &app.status, loading: app.loading, throbber_frame: 0,
+        can_go_back: app.history.can_go_back(), can_go_forward: app.history.can_go_forward(),
+    };
+    let mut surface = MemSurface::white_canvas(app.w, layout.top.h + layout.status.h);
+    chrome::draw(&mut surface, &packed, &state);
+    let stride = app.w as usize * 4;
+    for (source, target) in [(packed.top, layout.top), (packed.status, layout.status)] {
+        let start = source.y as usize * stride;
+        let bytes = &surface.bytes()[start..start + source.h as usize * stride];
+        let frame = protolith::Frame::rgba8(bytes, app.w, source.h).map_err(err)?;
+        conn.present_at(window, &frame, target.x, target.y).map_err(err)?;
+    }
+    Ok(())
+}
+
+fn load_x11_bands(app: &mut App, conn: &mut protolith::x11::Connection,
+                  window: protolith::x11::WindowId) -> R<()> {
+    let start = std::time::Instant::now();
+    let had_document = app.view.take().is_some();
+    app.session = None;
+    let mut page = Session::load(app.history.current(), app.trusted)?;
+    page.defer_fixed_images = app.defer_fixed_images;
+    let vp = app.viewport();
+    let mut presenter = X11Bands { conn, window, viewport: vp };
+    let mut started = false;
+    let mut painted = 0;
+    let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32| -> R<()> {
+        presenter.upload(rgb, width, top, rows)?;
+        if !started && had_document {
+            let bottom = top + rows;
+            presenter.conn.fill_rect(window,
+                protolith::Rect::new(vp.x, vp.y + bottom as i32, vp.w, vp.h - bottom),
+                0xffffff).map_err(err)?;
+        }
+        painted += 1;
+        if !started {
+            eprintln!("M18 FIRST_PRESENT_US {} rows={rows}", start.elapsed().as_micros());
+            started = true;
+        }
+        Ok(())
+    };
+    let view = page.render_with(vp.w, vp.h, 0, None, None, Some((&mut sink, true)))?;
+    drop(presenter);
+
+    app.status = format!("Weststar | y={} / {}", view.scroll, view.doc_height);
+    app.view = Some(view);
+    app.session = Some(page);
+    app.loading = false;
+    present_x11_chrome(app, conn, window, app.session.as_ref().unwrap().final_url.as_str())?;
+    eprintln!("M28 PRESENT bands={painted}");
+    eprintln!("M18 FINAL_PRESENT_US {}", start.elapsed().as_micros());
+    Ok(())
+}
+
+fn redraw_x11_image(app: &mut App, conn: &mut protolith::x11::Connection,
+                    window: protolith::x11::WindowId, damage: i32) -> R<()> {
+    let viewport = app.viewport();
+    let (Some(page), Some(view)) = (&app.session, &mut app.view) else { return Ok(()); };
+    let mut presenter = X11Bands { conn, window, viewport };
+    let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
+        presenter.upload(rgb, width, top, rows);
+    let mut progress = BandProgress { sink: &mut sink, width: view.w, all: true, error: None };
+    let damage = if std::env::var_os("M28_FULL_IMAGE_REDRAW").is_some() { -1 } else { damage };
+    let mut rows = 0;
+    let actual = unsafe {
+        m28_repaint_image(page.doc, view.scroll as i32, view.rgb.as_mut_ptr(), view.rgb.len(),
+            damage, &mut rows, band_ready, (&mut progress as *mut BandProgress<'_>).cast())
+    };
+    if let Some(error) = progress.error {
+        return Err(error);
+    }
+    if actual != view.scroll as i32 {
+        return Err("image repaint failed".into());
+    }
+    eprintln!("M28 IMAGE_DAMAGE rows={rows}");
+    Ok(())
+}

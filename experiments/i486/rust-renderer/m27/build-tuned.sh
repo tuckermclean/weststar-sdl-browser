@@ -5,12 +5,14 @@ cd "$(dirname -- "$0")/../../../.."
 # Run inside the same builder as m23/build.sh, after its --m25 build.
 root=$PWD
 p=out/m27-tuned
-if [[ ${1:-} == --resample ]]; then
-    p=out/m27-resample
-fi
+case ${1:-} in
+    --resample) p=out/m27-resample ;;
+    --incremental) p=out/m28 ;;
+esac
 base=out/m25
 d=out/m09
 m=experiments/i486/rust-renderer/m27
+incremental=experiments/i486/rust-renderer/m28
 cross=${CROSS_COMPILE:-i486-linux-musl-}
 cc=${cross}gcc
 ar=${cross}gcc-ar
@@ -26,6 +28,10 @@ cp "$base"/{engine.c,css-generated.c,layout-generated.c,paint-profile.c,browser-
 python3 "$m/patch-backgrounds.py" "$p/engine.c" "$p/layout-generated.c" "$p/paint-profile.c"
 patch -s "$p/engine.c" < "$m/paint-profile.patch"
 python3 "$m/patch-ua.py" "$p/css-generated.c"
+if [[ $p == out/m28 ]]; then
+    cp experiments/i486/rust-renderer/m25/images.inc "$p/images.inc"
+    python3 "$incremental/patch-engine.py" "$p/engine.c" "$p/images.inc"
+fi
 
 for source in engine css-generated layout-generated paint-profile; do
     "$cc" "${flags[@]}" "${inc[@]}" -c "$p/$source.c" -o "$p/$source.o"
@@ -33,7 +39,7 @@ done
 mv "$p/css-generated.o" "$p/css.o"
 "$ar" rcs "$p/browser-doc.a" "$p/css.o"
 gfx=$base/fast-gfx.a
-if [[ ${1:-} == --resample ]]; then
+if [[ $p != out/m27-tuned ]]; then
     cp src/gfx/gfx-pattern.c "$p/pattern.c"
     python3 "$m/patch-downsample.py" "$p/pattern.c"
     "$cc" "${flags[@]}" -Os -Isrc/gfx -c "$p/pattern.c" -o "$p/gfx-pattern.o"
@@ -53,6 +59,25 @@ digest=$(sha256sum "$p/engine-bitmap.o" | cut -d ' ' -f1)
 cp --remove-destination "$p/engine-bitmap.o" "$p/engine-$digest.o"
 
 cd stele
+export CARGO_TARGET_DIR="$PWD/target"
+if [[ $p == out/m28 ]]; then
+    CARGO_TARGET_DIR="${M28_CARGO_TARGET_DIR:-$root/$p/rust-target}"
+    vendor=vendor/protolith-0.1.0
+    backup=$(mktemp -d "$root/$p/shell.XXXXXXXX")
+    cp src/bin/m13.rs "$vendor/src/pixel.rs" "$vendor/src/x11/connection.rs" \
+        "$vendor/.cargo-checksum.json" "$backup/"
+    restore() {
+        mv "$backup/m13.rs" src/bin/m13.rs
+        mv "$backup/connection.rs" "$vendor/src/x11/connection.rs"
+        mv "$backup/pixel.rs" "$vendor/src/pixel.rs"
+        mv "$backup/.cargo-checksum.json" "$vendor/.cargo-checksum.json"
+        rmdir "$backup"
+    }
+    trap restore EXIT
+    python3 "$root/$incremental/patch-shell.py" src/bin/m13.rs "$vendor" "$root/$incremental/x11-bands.rs"
+    cargo clean -p protolith --release --offline --locked --config vendor/cargo-config.toml \
+        --target targets/i486-monolith-linux-musl.json -Zjson-target-spec
+fi
 mkdir -p /tmp/unwindshim
 ln -sf "$("$cc" -print-file-name=libgcc_eh.a)" /tmp/unwindshim/libunwind.a
 export RUSTFLAGS="-L /tmp/unwindshim -Zunstable-options -Cpanic=immediate-abort"
@@ -63,7 +88,7 @@ cargo rustc --release --offline --locked --config vendor/cargo-config.toml --bin
     -C "link-arg=$("$cc" -print-file-name=libc.a)" \
     -C "link-arg=$("$cc" -print-libgcc-file-name)" \
     -C link-arg=-Wl,--end-group
-cp target/i486-monolith-linux-musl/release/m13 "$root/$p/stele-bitmap"
+cp "$CARGO_TARGET_DIR/i486-monolith-linux-musl/release/m13" "$root/$p/stele-bitmap"
 if "${cross}objdump" -d "$root/$p/stele-bitmap" | grep -E '[[:space:]]cpuid([[:space:]]|$)'; then
     exit 1
 fi

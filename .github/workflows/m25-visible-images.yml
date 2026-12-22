@@ -7,6 +7,7 @@ on:
       - 'experiments/i486/rust-renderer/m25/**'
       - 'experiments/i486/rust-renderer/m26/**'
       - 'experiments/i486/rust-renderer/m27/**'
+      - 'experiments/i486/rust-renderer/m28/**'
   workflow_dispatch:
 permissions:
   contents: read

@@ -115,7 +115,7 @@ for page in "$@"; do
     grep -E '^Vm(RSS|HWM):' /proc/"$child"/status >&3 || true
     grep -E '^Vm(RSS|HWM):' /proc/"$xserver"/status >&3 || true
     grep -E '^MemAvailable:' /proc/meminfo >&3 || true
-    tail -30 "$log" >&3
+    tail -55 "$log" >&3
     echo "WARM_END $browser $page" >&3
     kill "$child" 2>/dev/null || true
     wait "$child" 2>/dev/null || true

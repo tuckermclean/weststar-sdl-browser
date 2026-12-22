@@ -1,0 +1,82 @@
+"""Track which paint bands contain each pending image."""
+from pathlib import Path
+import sys
+
+
+engine, images = map(Path, sys.argv[1:3])
+
+
+def edit(path, old, new):
+    source = path.read_text()
+    if source.count(old) != 1:
+        raise SystemExit(f"{path}: expected one occurrence of {old!r}")
+    path.write_text(source.replace(old, new))
+
+
+edit(engine, "    gboolean visible;", "    gboolean visible;\n    unsigned paint_bands;")
+edit(engine, "    unsigned risk_count,local_effects,global_effects;",
+     "    unsigned risk_count,local_effects,global_effects;\n    unsigned recording_band;")
+edit(engine, '#include "../../experiments/i486/rust-renderer/m25/images.inc"',
+     '#include "images.inc"')
+edit(images, "            entry->visible = !entry->attempted;",
+     """            entry->visible = !entry->attempted;
+            if (entry->visible)
+                entry->paint_bands |= active->recording_band;""")
+edit(images, "            entry->visible = FALSE;\n            previous = -1;",
+     "            entry->visible = FALSE;\n            entry->paint_bands = 0;\n            previous = -1;")
+edit(images, "        return visible && stored;",
+     """        if (!visible || !stored)
+            return 0;
+        if (!document->scroll_reuse || !entry->paint_bands)
+            return -1;
+        return (int)entry->paint_bands;""")
+
+signature = """int m18_paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,int *paint_rows,m18_band_fn band,void *ctx){"""
+edit(engine, signature, """static int paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,
+                 int *paint_rows,m18_band_fn band,void *ctx,int image_damage){""")
+edit(engine, """    if(previous>=0&&previous<=d->doc_height-h&&scroll==previous){""",
+     """    if (image_damage != 0) {
+        if (image_damage < 0) {
+            mark_rows(dirty, h, 0, h, 0);
+        } else {
+            unsigned bands = (unsigned)image_damage;
+            unsigned expanded;
+            do {
+                expanded = bands;
+                for (unsigned i = 0; i < d->risk_count; i++) {
+                    int lo = d->risks[i].top - scroll, hi = d->risks[i].bottom - scroll;
+                    if (lo < 0) lo = 0;
+                    if (hi > h) hi = h;
+                    if (hi <= lo) continue;
+                    unsigned span = 0;
+                    for (int index = lo / BAND_H; index <= (hi - 1) / BAND_H; index++)
+                        span |= 1u << index;
+                    if (span & bands) expanded |= span;
+                }
+                if (expanded == bands) break;
+                bands = expanded;
+            } while (TRUE);
+            for (int top = 0; top < h; top += BAND_H)
+                if (bands & (1u << (top / BAND_H)))
+                    mark_rows(dirty, h, top, top + BAND_H, 0);
+        }
+    } else if(previous>=0&&previous<=d->doc_height-h&&scroll==previous){""")
+edit(engine, "    }\n    if(d->scroll_reuse&&previous>=0&&previous<=d->doc_height-h&&abs(scroll-previous)<h){",
+     "    } else if(d->scroll_reuse&&previous>=0&&previous<=d->doc_height-h&&abs(scroll-previous)<h){")
+edit(engine, "        ns_paint(g,d->root,NULL);",
+     """        d->recording_band = 1u << (top / BAND_H);
+        ns_paint(g,d->root,NULL);
+        d->recording_band = 0;""")
+mark = "int m13_paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,int *paint_rows){"
+edit(engine, mark, """int m18_paint(m13_doc *d,int scroll,int previous,uint8_t *rgb,size_t len,
+              int *paint_rows,m18_band_fn band,void *ctx){
+    return paint(d,scroll,previous,rgb,len,paint_rows,band,ctx,0);
+}
+
+int m28_repaint_image(m13_doc *d,int scroll,uint8_t *rgb,size_t len,int image_damage,
+                     int *paint_rows,m18_band_fn band,void *ctx){
+    if (!image_damage) return -1;
+    return paint(d,scroll,scroll,rgb,len,paint_rows,band,ctx,image_damage);
+}
+
+""" + mark)

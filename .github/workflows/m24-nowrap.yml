@@ -103,6 +103,24 @@ jobs:
             ip link set lo up
             exec runuser -u "$1" -- python3 "$2" "$3/stele-bitmap" "$3/results/webp"
           ' _ "$(id -un)" experiments/i486/rust-renderer/m27/test-webp.py "$OUTPUT" | tee "$OUTPUT/results/webp.log"
+      - name: Build and verify incremental X11 presentation
+        if: inputs.visible_images
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" \
+            bash experiments/i486/rust-renderer/m27/build-tuned.sh --incremental \
+            2>&1 | tee "$OUTPUT/results/incremental-build.log"
+          for mode in images backgrounds; do
+            options=(--damage)
+            if [[ $mode == backgrounds ]]; then options+=(--backgrounds); fi
+            sudo unshare --net -- bash -c '
+              ip link set lo up
+              exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 800x480x24 -noreset" python3 "$2" "${@:3}"
+            ' _ "$(id -un)" "$M25/test.py" out/m28/stele-bitmap \
+              "$OUTPUT/results/incremental-$mode" "${options[@]}" \
+              | tee "$OUTPUT/results/incremental-$mode.log"
+          done
+          cp out/m28/stele-bitmap "$OUTPUT/results/stele-bitmap-incremental"
       - name: Measure live public page geometry
         if: ${{ !inputs.visible_images }}
         run: |
