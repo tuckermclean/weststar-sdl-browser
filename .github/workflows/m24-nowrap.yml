@@ -95,6 +95,14 @@ jobs:
             ip link set lo up
             exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 800x480x24" python3 "$2" "$3/stele-bitmap" "$3/results/viewport-images"
           ' _ "$(id -un)" "$M25/test.py" "$OUTPUT" | tee "$OUTPUT/results/viewport-images.log"
+      - name: Verify WebP images in the i486 browser
+        if: inputs.visible_images
+        run: |
+          set -o pipefail
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- python3 "$2" "$3/stele-bitmap" "$3/results/webp"
+          ' _ "$(id -un)" experiments/i486/rust-renderer/m27/test-webp.py "$OUTPUT" | tee "$OUTPUT/results/webp.log"
       - name: Measure live public page geometry
         if: ${{ !inputs.visible_images }}
         run: |

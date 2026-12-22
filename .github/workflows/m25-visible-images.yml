@@ -6,6 +6,7 @@ on:
       - '.github/workflows/m25-visible-images.yml'
       - 'experiments/i486/rust-renderer/m25/**'
       - 'experiments/i486/rust-renderer/m26/**'
+      - 'experiments/i486/rust-renderer/m27/**'
   workflow_dispatch:
 permissions:
   contents: read

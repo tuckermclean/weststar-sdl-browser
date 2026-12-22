@@ -127,6 +127,7 @@ python3 "$w/patch-shell.py" stele/src/bin/m13.rs
 if [[ $p == out/m25 ]]; then
   python3 experiments/i486/rust-renderer/m25/patch-shell.py stele/src/bin/m13.rs
   python3 experiments/i486/rust-renderer/m26/patch-present.py stele/src/bin/m13.rs stele/src/surface/mem.rs
+  python3 experiments/i486/rust-renderer/m27/patch-webp.py stele
 fi
 cat "$a/resolve.rs" >> stele/src/bin/m13.rs
 # Experiment-only decode cap / first GIF frame: avoids a 64Mpx allocation on a
@@ -146,6 +147,7 @@ cd stele
 bash ci/vendor.sh
 if [[ $p == out/m25 ]]; then
   python3 "$root/experiments/i486/rust-renderer/m25/patch-decoders.py"
+  python3 "$root/experiments/i486/rust-renderer/m27/patch-x11.py" .
 fi
 GCC_EH="$("${CROSS}gcc" -print-file-name=libgcc_eh.a)"
 mkdir -p /tmp/unwindshim
