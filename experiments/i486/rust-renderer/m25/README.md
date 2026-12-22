@@ -23,3 +23,11 @@ The live X11 test holds the first image response, reads the actual window
 and scrolls to a second image. It checks that the second request waits for
 both visibility and the available worker, the finished viewport matches an
 eager capture, and the document opens and lays out once.
+
+## Early 486DX2 processors
+
+An Intel 486DX2 configured without CPUID in 86Box reached page loading
+and trapped inside Rust's runtime x86 feature detector. The i486 build
+selects the portable JPEG and PNG routines and checks that the linked
+browser contains no CPUID instruction. These routines still decode the
+original encoded images and validate their checksums.

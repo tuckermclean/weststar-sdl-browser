@@ -143,6 +143,9 @@ p.write_text(s.replace(a,a+"\n            if !frames.is_empty() { break; }"))
 PY
 cd stele
 bash ci/vendor.sh
+if [[ $p == out/m25 ]]; then
+  python3 "$root/experiments/i486/rust-renderer/m25/patch-decoders.py"
+fi
 GCC_EH="$("${CROSS}gcc" -print-file-name=libgcc_eh.a)"
 mkdir -p /tmp/unwindshim
 ln -sf "$GCC_EH" /tmp/unwindshim/libunwind.a
@@ -164,6 +167,12 @@ for mode in bitmap; do
     -C "link-arg=$LIBM_A" -C "link-arg=$LIBC_A" -C "link-arg=$LIBGCC_A" -C link-arg=-Wl,--end-group \
     -C "link-arg=-Wl,-Map,$root/$p/results/combined-$mode.map"
   cp target/i486-monolith-linux-musl/release/m13 "$root/$p/stele-$mode"
+  if [[ $p == out/m25 ]]; then
+    if "${CROSS}objdump" -d "$root/$p/stele-$mode" | grep -E '[[:space:]]cpuid([[:space:]]|$)'; then
+      echo "M25 i486 build must run on CPUs without CPUID" >&2
+      exit 1
+    fi
+  fi
 done
 cd "$root"
 cp out/m11/rootfs/binaries/weststar-empty "$p/results/m11-control"
