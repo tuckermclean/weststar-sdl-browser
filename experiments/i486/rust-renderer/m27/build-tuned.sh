@@ -55,6 +55,7 @@ if $reading; then
         "$p/engine.c" "$p/layout-generated.c"
     python3 experiments/i486/rust-renderer/m38/patch-geometry.py \
         "$p/engine.c" "$p/paint-profile.c"
+    python3 experiments/i486/rust-renderer/m39/patch-inset.py "$p/paint-profile.c"
     "$cc" "${flags[@]}" -Os "${inc[@]}" -c "$p/css_media.c" -o "$p/css_media.o"
     "$ar" rcs "$p/browser-doc.a" "$p/css_media.o"
 fi
@@ -77,6 +78,7 @@ if [[ $p != out/m27-tuned ]]; then
         python3 "$reading_sources/patch-text.py" "$p/text-fast.c" "$p/gfx-context.c"
         python3 "$reading_sources/patch-graphics.py" "$p/gfx-raster.c" "$p/gfx-context.c" \
             "$p/svg-static.c" "$p/pattern.c"
+        python3 experiments/i486/rust-renderer/m39/patch-inset.py --pattern "$p/pattern.c"
         for source in gfx-context gfx-raster; do
             "$cc" "${flags[@]}" -Os -Isrc/gfx -c "$p/$source.c" -o "$p/$source.o"
         done
