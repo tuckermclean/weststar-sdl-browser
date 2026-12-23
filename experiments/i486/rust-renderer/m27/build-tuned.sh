@@ -51,6 +51,8 @@ if $reading; then
     python3 experiments/i486/rust-renderer/m36/patch-conformance.py \
         "$p/engine.c" "$p/layout-generated.c" "$p/css-generated.c" \
         "$p/paint-profile.c" "$p/images.inc"
+    python3 experiments/i486/rust-renderer/m37/patch-interaction.py engine \
+        "$p/engine.c" "$p/layout-generated.c"
     "$cc" "${flags[@]}" -Os "${inc[@]}" -c "$p/css_media.c" -o "$p/css_media.o"
     "$ar" rcs "$p/browser-doc.a" "$p/css_media.o"
 fi
@@ -115,7 +117,10 @@ if [[ $p == out/m28 || $reading == true ]]; then
     trap restore EXIT
     python3 "$root/$incremental/patch-http-limit.py" src/fetch/http1.rs
     python3 "$root/$incremental/patch-shell.py" src/bin/m13.rs "$vendor" "$root/$incremental/x11-bands.rs"
-    if $reading; then python3 "$root/$reading_sources/patch-shell.py" src/bin/m13.rs; fi
+    if $reading; then
+        python3 "$root/$reading_sources/patch-shell.py" src/bin/m13.rs
+        python3 "$root/experiments/i486/rust-renderer/m37/patch-interaction.py" shell src/bin/m13.rs
+    fi
     cargo clean -p protolith --release --offline --locked --config vendor/cargo-config.toml \
         --target targets/i486-monolith-linux-musl.json -Zjson-target-spec
 fi
