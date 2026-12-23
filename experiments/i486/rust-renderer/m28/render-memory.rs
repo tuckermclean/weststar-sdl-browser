@@ -60,12 +60,12 @@ fn reclaim_render_memory(app: &mut App, force: bool) {
     // already charged to the process count toward the available headroom.
     let footprint = memory.rows + memory.back_bytes();
     let reserve = (total / 8).clamp(4 * 1024, 12 * 1024);
-    let ceiling = memory.limit.min(total / 24 * KIB);
+    let ceiling = memory.limit.min((total / 24).saturating_mul(KIB));
     let proposed = if let Some(free) = available {
         if free < reserve {
             0
         } else {
-            ceiling.min(((free - reserve) * KIB).saturating_add(footprint) / 2)
+            ceiling.min((free - reserve).saturating_mul(KIB).saturating_add(footprint) / 2)
         }
     } else {
         ceiling.min(128 * KIB)

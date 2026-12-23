@@ -68,9 +68,9 @@ def main(binary, output):
 
     meminfo = output / "meminfo"
 
-    def available(kib):
+    def available(kib, total=65536):
         temp = meminfo.with_suffix(".new")
-        temp.write_text(f"MemTotal:          65536 kB\nMemAvailable:     {kib} kB\n")
+        temp.write_text(f"MemTotal:          {total} kB\nMemAvailable:     {kib} kB\n")
         temp.replace(meminfo)
 
     available(30000)
@@ -152,6 +152,12 @@ def main(binary, output):
                     r"M33 MEMORY available_kib=30000 budget=[1-9]", log.read_text()[after:]))
                 scroll("Page_Down", 480)
                 assert "M14 SCROLL y=0 rows=0 " in scroll("Page_Up", 0)
+                # The i486 executable works with usize, including when the
+                # host's /proc reports more than 4 GiB of memory.
+                after = log.stat().st_size
+                available(4206592, total=16777216)
+                wait(process, log, lambda: re.search(
+                    r"M33 MEMORY available_kib=4206592 budget=4194304 ", log.read_text()[after:]))
         finally:
             release.set()
     print("M33 PASS: multi-screen render cache, Back snapshot, pressure eviction, and cache recovery")
