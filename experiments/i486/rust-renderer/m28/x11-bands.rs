@@ -46,14 +46,39 @@ fn draw_x11_chrome(app: &App, conn: &X11Ui, window: WindowId) -> R<()> {
 fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()> {
     app.loading = true;
     app.status = "Fetching document".into();
-    conn.clear_page_ui();
     let vp = app.viewport();
-    if !greeted && app.view.is_none() {
+    reclaim_render_memory(app, true);
+    let returning = std::mem::take(&mut app.going_back);
+    let back = if returning {
+        app.memory.back.take().filter(|back| &back.url == app.history.current()
+            && back.viewport == vp && back.zoom == app.zoom)
+    } else {
+        if !greeted && (app.request.is_some() ||
+            app.displayed_url.as_ref().is_some_and(|url| url != app.history.current())) {
+            save_back_screen(app, conn);
+        }
+        None
+    };
+    release_departing_bands(app);
+    conn.clear_page_ui();
+    let origin = back.as_ref().map_or((0, 0), |back| (back.x, back.y));
+    let mut preview = false;
+    if let Some(back) = back.filter(|back| !back.pixels.is_empty()) {
+        conn.draw(|x| x.present_backing(window, x11_rect(vp), &back.pixels).map_err(err))?;
+        preview = true;
+        eprintln!("M33 BACK_PRESENT y={} bytes={}", back.y, back.pixels.len());
+    }
+    if !greeted && !preview && app.view.is_none() {
         conn.draw(|x| x.fill_rect(window, x11_rect(vp), 0xffffff).map_err(err))?;
         present_startup(conn, window, vp, "Opening document")?;
     }
     present_x11_chrome(app, conn, window, app.history.current().as_str())?;
-    if let Err(error) = load_x11_bands(app, conn, window) {
+    if let Err(error) = load_x11_bands(app, conn, window, origin, preview) {
+        if preview {
+            app.view = None;
+            app.session = None;
+            app.displayed_url = None;
+        }
         app.status = format!("Failed: {error}");
         eprintln!("{}", app.status);
         app.loading = false;
@@ -66,7 +91,8 @@ fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()
     conn.finish_navigation()
 }
 
-fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
+fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId,
+                  (restore_x, restore_y): (u32, u32), preview: bool) -> R<()> {
     let start = Instant::now();
     let vp = app.viewport();
     let submission = app.request.is_some();
@@ -79,12 +105,16 @@ fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
     }
     let had_document = app.view.take().is_some();
     app.session = None;
-    let ticket = conn.paint(vp, true);
+    app.memory.rows = 0;
+    reclaim_render_memory(app, true);
+    let ticket = conn.paint(vp, true, !preview);
     page.zoom = app.zoom;
+    page.scroll_x = restore_x;
+    page.cache_limit = app.memory.row_budget();
     app.status = "Applying styles and laying out page".into();
     present_x11_chrome(app, conn, window, page.final_url.as_str())?;
     page.defer_fixed_images = app.defer_fixed_images;
-    if !had_document {
+    if !had_document && !preview {
         present_startup(conn, window, vp, "Applying styles and laying out the page")?;
     }
     let defer = !app.defer_fixed_images && std::env::var_os("M18_DEFER_IMAGES").is_some();
@@ -102,16 +132,16 @@ fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
         } else if !legacy || painted == 0 {
             ticket.upload(rgb, width, top, rows)?;
         }
-        if painted == 0 {
+        if painted == 0 && !preview {
             eprintln!("M18 FIRST_PRESENT_US {} rows={rows}", start.elapsed().as_micros());
         }
         painted += 1;
         Ok(())
     };
-    let mut view = page.render_with(vp.w, vp.h, 0, None, None, Some((&mut sink, true, Some(&ticket))))?;
+    let mut view = page.render_with(vp.w, vp.h, restore_y, None, None, Some((&mut sink, true, Some(&ticket))))?;
     if (legacy || painted == 0) && !view.needs_repaint {
         ticket.upload(&view.rgb, view.w, 0, view.h)?;
-        if painted == 0 {
+        if painted == 0 && !preview {
             eprintln!("M18 FIRST_PRESENT_US {} rows={}", start.elapsed().as_micros(), view.h);
         }
     }
@@ -122,7 +152,7 @@ fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
             page.resources.preview = 2;
             let mut overlay = |rgb: &[u8], width: u32, top: u32, rows: u32|
                 ticket.upload(rgb, width, top, rows);
-            view = page.render_with(vp.w, vp.h, 0, None, Some(view),
+            view = page.render_with(vp.w, vp.h, restore_y, None, Some(view),
                                     Some((&mut overlay, true, Some(&ticket))))?;
         } else {
             view.needs_repaint = true;
@@ -130,19 +160,25 @@ fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
     }
     page.resources.preview = 0;
     page.resources.css_replay.clear();
-    view.needs_repaint = view.needs_repaint || !ticket.complete(&view.rgb)?;
+    view.needs_repaint = view.needs_repaint || !ticket.complete(&view)?;
 
     let done = !view.needs_repaint;
+    app.scroll_x = view.scroll_x;
     app.view = Some(view);
     app.session = Some(page);
+    app.displayed_url = Some(app.history.current().clone());
     app.loading = !done;
     app.status = app.page_status();
-    conn.set_scrollbars(app)?;
     draw_x11_chrome(app, conn, window)?;
     if done {
-        if let Some(anchor) = fragment(app.history.current().as_str()) {
-            if let Ok(y) = app.session.as_ref().unwrap().fragment_scroll(anchor) {
-                repaint_x11(app, conn, window, y, false)?;
+        if preview {
+            eprintln!("M18 FIRST_PRESENT_US {} rows={}", start.elapsed().as_micros(), vp.h);
+        }
+        if restore_y == 0 {
+            if let Some(anchor) = fragment(app.history.current().as_str()) {
+                if let Ok(y) = app.session.as_ref().unwrap().fragment_scroll(anchor) {
+                    repaint_x11(app, conn, window, y, false)?;
+                }
             }
         }
         draw_x11_chrome(app, conn, window)?;
@@ -166,9 +202,9 @@ fn redraw_x11_image(app: &mut App, conn: &X11Ui, window: WindowId, damage: i32) 
         eprintln!("M30 IMAGE_LAYOUT");
         return Ok(());
     }
-    let ticket = conn.paint(vp, false);
-    ticket.position(view.scroll, view.doc_height - view.h,
-                    unsafe { m29_can_preview(page.doc) } != 0)?;
+    let ticket = conn.paint(vp, false, false);
+    ticket.position(view.scroll, view.scroll_x,
+                    if view.needs_repaint { -1 } else { view.scroll as i32 }, false);
     let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
         ticket.upload(rgb, width, top, rows);
     let mut progress = BandProgress {
@@ -182,7 +218,7 @@ fn redraw_x11_image(app: &mut App, conn: &X11Ui, window: WindowId, damage: i32) 
             paint_current, view.pending_rows.as_mut_ptr())
     };
     if let Some(error) = progress.error { return Err(error); }
-    if actual == PAINT_INTERRUPTED || (actual == view.scroll as i32 && !ticket.complete(&view.rgb)?) {
+    if actual == PAINT_INTERRUPTED || (actual == view.scroll as i32 && !ticket.complete(view)?) {
         view.needs_repaint = true;
         eprintln!("M29 IMAGE_INTERRUPTED y={}", view.scroll);
     } else if actual == view.scroll as i32 {
@@ -203,7 +239,7 @@ fn repaint_x11(app: &mut App, conn: &X11Ui, window: WindowId, scroll: u32, reset
         conn.shared.input.lock().unwrap().bars = Scrollbars::default();
     }
     let start = Instant::now();
-    let ticket = conn.paint(vp, reset);
+    let ticket = conn.paint(vp, reset, false);
     let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
         ticket.upload(rgb, width, top, rows);
     let result = page.render_with(vp.w, vp.h, scroll, None, app.view.take(),
@@ -216,13 +252,12 @@ fn repaint_x11(app: &mut App, conn: &X11Ui, window: WindowId, scroll: u32, reset
             return draw_x11_chrome(app, conn, window);
         }
     };
-    view.needs_repaint = view.needs_repaint || !ticket.complete(&view.rgb)?;
+    view.needs_repaint = view.needs_repaint || !ticket.complete(&view)?;
     let (done, y) = (!view.needs_repaint, view.scroll);
     app.scroll_x = view.scroll_x;
     app.view = Some(view);
     app.loading = !done;
     app.status = app.page_status();
-    conn.set_scrollbars(app)?;
     draw_x11_chrome(app, conn, window)?;
     if done {
         if std::env::var_os("M15_PROFILE").is_some() {
@@ -238,5 +273,7 @@ fn same_document_x11(app: &mut App, conn: &X11Ui, window: WindowId) -> R<bool> {
     if without_fragment(raw) != without_fragment(page.final_url.as_str()) { return Ok(false); }
     let y = page.fragment_scroll(fragment(raw).unwrap_or(""))?;
     repaint_x11(app, conn, window, y, false)?;
+    app.displayed_url = Some(app.history.current().clone());
+    app.memory.back = None;
     Ok(true)
 }

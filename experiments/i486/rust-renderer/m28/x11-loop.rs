@@ -7,6 +7,7 @@ fn run_x11(mut app: App) -> R<()> {
     let mut images = ImageWorker::default();
     refresh(&mut app, &conn, window, true)?;
     loop {
+        reclaim_render_memory(&mut app, false);
         let event = match conn.event(Some(Duration::ZERO))? {
             Some(event) => event,
             None => {
@@ -30,7 +31,7 @@ fn run_x11(mut app: App) -> R<()> {
                     redraw_x11_image(&mut app, &conn, window, damage)?;
                     continue;
                 }
-                let timeout = images.pending.is_some().then(|| Duration::from_millis(25));
+                let timeout = Some(if images.pending.is_some() { Duration::from_millis(25) } else { MEMORY_SAMPLE });
                 let Some(event) = conn.event(timeout)? else { continue; };
                 event
             }
@@ -39,6 +40,7 @@ fn run_x11(mut app: App) -> R<()> {
             BrowserInput::Page(XIntent::Quit) => return Ok(()),
             BrowserInput::Navigate(command) => {
                 let mut use_anchor = true;
+                let going_back = matches!(command, Navigation::Back);
                 let changed = match command {
                     Navigation::Back => app.history.back(),
                     Navigation::Forward => app.history.forward(),
@@ -54,6 +56,7 @@ fn run_x11(mut app: App) -> R<()> {
                     } else {
                         app.scroll_x = 0;
                         app.form = None;
+                        app.going_back = going_back;
                         refresh(&mut app, &conn, window, false)?;
                     }
                 } else {
@@ -92,6 +95,9 @@ fn run_x11(mut app: App) -> R<()> {
                 let y = (y as i32 - vp.y) as u32;
                 let Some((doc, scroll)) = app.session.as_ref().zip(app.view.as_ref())
                     .map(|(page, view)| (page.doc, view.scroll)) else { continue; };
+                if conn.visible(vp) != app.view.as_ref().map(|view| (view.scroll_x, view.scroll)) {
+                    continue;
+                }
                 let scrollbar = unsafe { m32_block_bar(doc, scroll as i32, x as i32, y as i32) };
                 if scrollbar != 0 {
                     if scrollbar == 2 { repaint_x11(&mut app, &conn, window, scroll, true)?; }

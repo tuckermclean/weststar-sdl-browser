@@ -65,21 +65,18 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
 
                 if interrupt == "scroll":
                     send("key", "Down")
-                    started = "M28 SCROLL_SHIFT y=60 "
+                    started = "M29 PAINT_BEGIN y=60 "
                     interrupted, final = 60, 120
                 elif interrupt == "after_band":
+                    # The renderer must leave the old frame on the window while
+                    # committing the next viewport would still expose gaps.
+                    previous_frame = grab_document()
                     send("key", "Page_Down")
-                    # The scrollbar thumb reaches its final position separately
-                    # from the first completed document band.
-                    region = (0, 30, 780, 110)
-                    expected = first_frame.crop(region)
-                    wait_for(process, log, lambda: not ImageChops.difference(
-                        expected, grab_document().crop(region)).getbbox())
-                    started = "M29 PAINT_BEGIN y=480 "
+                    started = "M33 BAND_READY y=480 "
                     interrupted, final = 480, 540
                 elif interrupt == "reverse":
                     send("key", "Down")
-                    started = "M28 SCROLL_SHIFT y=60 "
+                    started = "M29 PAINT_BEGIN y=60 "
                     interrupted, final = 60, 0
                 elif interrupt == "resize":
                     send("windowsize", window, "720", "450")
@@ -95,6 +92,9 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
                     interrupted, final = 0, 60
                     cancelled_kind = "IMAGE"
                 wait_for(process, log, lambda: started in log.read_text()[start:])
+                if interrupt == "after_band":
+                    in_progress = grab_document()
+                    assert ImageChops.difference(previous_frame, in_progress).getbbox() is None
                 send("key", "Up" if interrupt == "reverse" else "Down")
                 wait_for(process, log, lambda: f"M28 SCROLL_PRESENT y={final} " in log.read_text()[start:])
                 burst = log.read_text()[start:]
@@ -125,7 +125,8 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
                 else:
                     subprocess.run(["xdotool", "key", key], check=True)
                 wait_for(process, log, lambda: marker in log.read_text()[start:])
-                shifts.append(f"M28 SCROLL_SHIFT y={position} " in log.read_text()[start:])
+                shifts.append(bool(re.search(rf"M33 FRAME y={position} upload_rows=\d+ shift=1 ",
+                                             log.read_text()[start:])))
                 frames.append(grab_document())
             return frames, shifts
         finally:
@@ -159,7 +160,7 @@ def main():
     burst_frame, _ = capture_scroll(args.binary, url, args.output, "burst", [], False, "scroll")
     assert ImageChops.difference(reference[1], burst_frame).getbbox() is None
     after_band, _ = capture_scroll(args.binary, url, args.output, "after-band", [],
-                                   False, "after_band", first_frame=reference[4])
+                                   False, "after_band")
     assert ImageChops.difference(reference[5], after_band).getbbox() is None
     reversed_frame, _ = capture_scroll(args.binary, url, args.output, "reverse", [], False, "reverse")
     assert ImageChops.difference(reference[3], reversed_frame).getbbox() is None
@@ -181,7 +182,7 @@ main { margin-top:80px; height:200px; background:#2060a0 }
     assert fixed_shifts == [False], fixed_shifts
     assert frames[0].getpixel((90, 20))[0] > 160
     assert frames[0].getpixel((120, 95))[2] > 140
-    print("M28 PASS: cached reverse scroll, pixel parity, fixed CSS fallback, and repaint interruption")
+    print("M33 PASS: stable frames, cached reverse scroll, pixel parity, fixed CSS fallback, and repaint interruption")
 
 
 if __name__ == "__main__":

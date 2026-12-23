@@ -39,6 +39,13 @@ edit(connection, "    /// Fill a rectangle in the backing pixmap and live window
 
     /// Present tightly packed opaque RGB at a window offset.
     pub fn present_rgb_at(&mut self, window: WindowId, rgb: &[u8], dest: Rect) -> Result<()> {
+        self.stage_rgb_at(window, rgb, dest)?;
+        self.publish_area(window, dest)
+    }
+
+    /// Upload into the backing pixmap. Callers must serialize the entire
+    /// transaction with event polling, which can service exposes.
+    pub fn stage_rgb_at(&mut self, window: WindowId, rgb: &[u8], dest: Rect) -> Result<()> {
         let input_stride = (dest.width as usize).checked_mul(3);
         let Some(input_stride) = input_stride.filter(|stride|
             stride.checked_mul(dest.height as usize) == Some(rgb.len())) else {
@@ -77,14 +84,83 @@ edit(connection, "    /// Fill a rectangle in the backing pixmap and live window
                 }
             }
         }
-        let result = self.upload(pixmap, gc, area, &pixels, stride)
-            .and_then(|_| self.copy_to_window(window.0, area))
-            .and_then(|_| self.client.flush());
+        let result = self.upload(pixmap, gc, area, &pixels, stride);
         self.scratch = pixels;
         result
     }
 
+    pub fn publish_area(&mut self, window: WindowId, area: Rect) -> Result<()> {
+        let state = self.state(window)?;
+        let bounds = Rect::from_size(u32::from(state.width), u32::from(state.height));
+        self.copy_to_window(window.0, area.intersect(&bounds))?;
+        self.client.flush()
+    }
+
+    pub fn backing_bytes(&self, area: Rect) -> usize {
+        self.image_format.row_stride(area.width) * area.height as usize
+    }
+
+    /// Capture the committed pixmap in the server's native pixel format.
+    pub fn capture_backing(&mut self, window: WindowId, area: Rect) -> Result<Vec<u8>> {
+        let state = self.state(window)?;
+        let bounds = Rect::from_size(u32::from(state.width), u32::from(state.height));
+        if area.is_empty() || area.intersect(&bounds) != area {
+            return Err(Error::Protocol("snapshot outside X11 backing pixmap".into()));
+        }
+        let pixmap = state.pixmap;
+        let mut reply = self.client.round_trip(&req::get_image(
+            pixmap, area.x as i16, area.y as i16, area.width as u16, area.height as u16))?;
+        let (_, _, pixels) = req::parse_image(&reply)
+            .ok_or_else(|| Error::Protocol("short GetImage reply".into()))?;
+        let offset = pixels.as_ptr() as usize - reply.as_ptr() as usize;
+        let len = self.backing_bytes(area);
+        if len > pixels.len() { return Err(Error::Protocol("short snapshot pixels".into())); }
+        reply.copy_within(offset..offset + len, 0);
+        reply.truncate(len);
+        Ok(reply)
+    }
+
+    pub fn present_backing(&mut self, window: WindowId, area: Rect, bytes: &[u8]) -> Result<()> {
+        let state = self.state(window)?;
+        let bounds = Rect::from_size(u32::from(state.width), u32::from(state.height));
+        if area.intersect(&bounds) != area || bytes.len() != self.backing_bytes(area) {
+            return Err(Error::Protocol("snapshot geometry has changed".into()));
+        }
+        let (pixmap, gc) = (state.pixmap, state.gc);
+        self.upload(pixmap, gc, area, bytes, self.image_format.row_stride(area.width))?;
+        self.publish_area(window, area)
+    }
+
     /// Fill a rectangle in the backing pixmap and live window.""")
+edit(connection, """    pub fn fill_rect(&mut self, window: WindowId, area: Rect, xrgb: u32) -> Result<()> {
+        let state = self.state(window)?;""", """    pub fn fill_rect(&mut self, window: WindowId, area: Rect, xrgb: u32) -> Result<()> {
+        self.stage_fill_rect(window, area, xrgb)?;
+        self.publish_area(window, area)
+    }
+
+    pub fn stage_fill_rect(&mut self, window: WindowId, area: Rect, xrgb: u32) -> Result<()> {
+        let state = self.state(window)?;""")
+edit(connection, """        self.client.send(&req::change_foreground(gc, 0))?;
+        self.copy_to_window(window.0, area)?;
+        self.client.flush()""",
+     """        self.client.send(&req::change_foreground(gc, 0))?;
+        Ok(())""")
+edit(connection, """    pub fn scroll(&mut self, window: WindowId, area: Rect, dx: i32, dy: i32) -> Result<()> {
+        let st = self.state(window)?;""", """    pub fn scroll(&mut self, window: WindowId, area: Rect, dx: i32, dy: i32) -> Result<()> {
+        self.stage_scroll(window, area, dx, dy)?;
+        self.publish_area(window, area)
+    }
+
+    pub fn stage_scroll(&mut self, window: WindowId, area: Rect, dx: i32, dy: i32) -> Result<()> {
+        let st = self.state(window)?;""")
+edit(connection, """        self.copy_to_window(window.0, area)?;
+        self.client.flush()
+    }
+
+    /// Read back""", """        Ok(())
+    }
+
+    /// Read back""")
 edit(connection, "    /// The keyboard map in use.", """    /// Whether the X server has mapped this window.
     pub fn is_mapped(&self, window: WindowId) -> Result<bool> {
         Ok(self.state(window)?.mapped)
@@ -109,6 +185,7 @@ edit(shell, """        let (prior,mut rgb)=match previous {
             _=>(-1,vec![if sink.is_some(){255u8}else{0u8};(w*h*3) as usize]),
         };""",
      """        let interactive = sink.as_ref().is_some_and(|(_, _, ticket)| ticket.is_some());
+        let was_complete = previous.as_ref().is_some_and(|view| !view.needs_repaint);
         let (prior, mut rgb, mut pending_rows) = match previous {
             Some(v) if v.w == w && v.h == h && v.rgb.len() == (w * h * 3) as usize => {
                 let prior = if reuse && (interactive || !v.needs_repaint) { v.scroll as i32 } else { -1 };
@@ -144,8 +221,8 @@ edit(shell, """            let result=unsafe{m18_paint(self.doc,scroll as i32,pr
                 if std::env::var_os("M15_PROFILE").is_some() {
                     eprintln!("M29 PAINT_BEGIN y={scroll} geometry={w}x{h}");
                 }
-                ticket.position(scroll, dh as u32 - h, reuse &&
-                                unsafe { m29_can_preview(self.doc) } != 0)?;
+                ticket.position(scroll, scroll_x, if was_complete { prior } else { -1 }, reuse &&
+                                unsafe { m29_can_preview(self.doc) } != 0);
                 unsafe { m29_paint(self.doc, scroll as i32, prior, rgb.as_mut_ptr(), rgb.len(),
                                    &mut rows, band_ready, ctx, 0, paint_current, pending_rows.as_mut_ptr()) }
             } else {
@@ -167,7 +244,7 @@ anchor = "struct ImageResponse {"
 edit(shell, anchor, impl.with_name("x11-input.rs").read_text() + "\n" + impl.with_name("x11-browser.rs").read_text() + "\n" + impl.read_text() + "\n" + anchor)
 source = shell.read_text()
 start = source.index("fn refresh(")
-end = source.index("use std::cell::Cell;", start)
+end = source.index("use std::cell::{Cell, RefCell};", start)
 shell.write_text(source[:start] + source[end:])
 
 edit(shell, "    fn service(&mut self, app: &mut App) -> R<bool> {\n        let mut redraw = false;",
@@ -287,8 +364,8 @@ edit(shell, "    fn m25_open(html:", "    fn m32_open(html:")
 edit(shell, "ctx:*mut c_void,defer_fixed_images:i32)->*mut c_void;",
      "ctx:*mut c_void,defer_fixed_images:i32,zoom:i32)->*mut c_void;")
 edit(shell, "    fn m13_height(doc:*const c_void)->i32;", """    fn m13_height(doc:*const c_void)->i32;
+    fn m33_cache_budget(doc: *mut c_void, bytes: usize, scroll: i32) -> usize;
     fn m32_width(doc: *const c_void) -> i32;
-    fn m32_nested(doc: *const c_void) -> i32;
     fn m32_resize(doc: *mut c_void, w: i32, h: i32, zoom: i32) -> i32;
     fn m32_pan(doc: *mut c_void, x: i32) -> i32;
     fn m32_scroll_block(doc: *mut c_void, scroll: i32, x: i32, y: i32, dx: i32, dy: i32) -> i32;
@@ -334,6 +411,7 @@ edit(shell, "struct Session {\n    final_url: Url,", """struct Session {
     zoom: u32,
     opened_zoom: u32,
     scroll_x: u32,
+    cache_limit: usize,
     final_url: Url,""")
 edit(shell, "w:u32,h:u32,scroll:u32,doc_height:u32,rgb", "w:u32,h:u32,scroll:u32,doc_height:u32,scroll_x:u32,doc_width:u32,rgb")
 edit(shell, """    fn load(url:&Url,trusted:bool)->R<Self>{
@@ -361,7 +439,7 @@ edit(shell, '        eprintln!("M13 DOCUMENT {} bytes={}",r.final_url.as_str(),b
         let mut res=Resources::new(r.final_url.clone(),trusted);
         res.ui = ui;
         res.http = http.as_deref().cloned();
-        Ok(Self{zoom:100,opened_zoom:100,scroll_x:0,final_url:r.final_url,body,
+        Ok(Self{zoom:100,opened_zoom:100,scroll_x:0,cache_limit:0,final_url:r.final_url,body,
             resources:Box::new(res),doc:ptr::null_mut(),dims:(0,0),defer_fixed_images:false})''')
 edit(shell, """        if w==0||w>800||h==0||h>600{return Err("viewport outside 1..800 x 1..600".into());}
         if self.doc.is_null()||self.dims!=(w,h){
@@ -385,7 +463,10 @@ edit(shell, '        if dh<h as i32||dh>20000{return Err("invalid document heigh
         if dh < h as i32 || dw < w as i32 {return Err("invalid document size".into());}
         let scroll_x = unsafe { m32_pan(self.doc, self.scroll_x as i32) } as u32;
         let doc_width = dw as u32;
-        self.scroll_x = scroll_x;''')
+        self.scroll_x = scroll_x;
+        if !self.doc.is_null() && sink.as_ref().is_some_and(|(_, _, ticket)| ticket.is_some()) {
+            unsafe { m33_cache_budget(self.doc, self.cache_limit, scroll as i32); }
+        }''')
 # Three View constructions share the same dimensions and applied scroll.
 edit_source = shell.read_text().replace("w,h,scroll,doc_height:dh as u32,rgb",
                                        "w,h,scroll,doc_height:dh as u32,scroll_x,doc_width,rgb")
@@ -394,11 +475,14 @@ edit(shell, "let prior = if reuse && (interactive || !v.needs_repaint)", "let pr
 edit(shell, "struct App {\n    defer_fixed_images:", """struct App {
     zoom: u32,
     scroll_x: u32,
+    memory: RenderMemory,
+    displayed_url: Option<Url>,
+    going_back: bool,
     http: Http1Client,
     request: Option<Request>,
     form: Option<FormEdit>,
     defer_fixed_images:""")
-edit(shell, "Self{defer_fixed_images:false,history:", """Self{zoom:100,scroll_x:0,http:Http1Client::new(),request:None,form:None,
+edit(shell, "Self{defer_fixed_images:false,history:", """Self{zoom:100,scroll_x:0,memory:RenderMemory::new(),displayed_url:None,going_back:false,http:Http1Client::new(),request:None,form:None,
             defer_fixed_images:false,history:""")
 edit(shell, "    fn viewport(&self)->Rect{", """    fn page_status(&self) -> String {
         if self.loading {
@@ -426,7 +510,7 @@ edit(shell, "Ok(worker) => self.pending = Some((ticket, worker)),", "Ok(worker) 
 source = shell.read_text()
 start = source.index("fn run_x11(")
 end = source.index("fn run()->R<()>", start)
-modules = ["x11-scrollbars.rs", "x11-forms.rs", "x11-loop.rs"]
+modules = ["x11-scrollbars.rs", "render-memory.rs", "x11-forms.rs", "x11-loop.rs"]
 shell.write_text(source[:start] + "\n\n".join(impl.with_name(name).read_text() for name in modules)
                  + "\n\n" + source[end:])
 # The former X11 fail path composed a full RGBA frame on top of render bands.

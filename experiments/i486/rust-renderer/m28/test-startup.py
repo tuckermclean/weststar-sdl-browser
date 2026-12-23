@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import ctypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
+import re
 from pathlib import Path
 import subprocess
 import threading
@@ -371,14 +372,15 @@ img {{ width:160px; height:160px; display:block }}
                     return log.read_text()[start:]
 
                 if invalidate:
-                    # Cache rows containing the placeholder itself, then let
-                    # the image change those rows while they are offscreen.
+                    # Move the pending placeholder offscreen, then let its
+                    # replacement arrive before navigating back over it.
                     for y in range(60, 421, 60):
                         scroll("Down", y)
                     release_later.set()
                     wait_for_pixels(process, log, [((80, 30), colors["later.png"])])
                     trace = scroll("Up", 360)
-                    assert "M31 SCROLL_CACHE y=360 " not in trace, trace
+                    rows = re.search(r"M14 SCROLL y=360 rows=(\d+)", trace)
+                    assert rows and int(rows[1]) >= 30, trace
                     wait_for_pixels(process, log, [((80, 30), colors["later.png"])])
                     return
 
@@ -389,8 +391,11 @@ img {{ width:160px; height:160px; display:block }}
                 wait_for_pixels(process, log, [((80, 300), colors["later.png"])])
                 completed_return = scroll("Up", 0)
                 for trace in (pending_return, completed_return):
-                    expected = "M31 SCROLL_CACHE y=0 rows=60"
-                    assert expected in trace, trace
+                    if opacity:
+                        rows = re.search(r"M14 SCROLL y=0 rows=(\d+)", trace)
+                        assert rows and int(rows[1]) >= 60, trace
+                    else:
+                        assert "M31 SCROLL_CACHE y=0 rows=60" in trace, trace
                 after = ImageGrab.grab().crop((0, VIEWPORT_Y, 800, VIEWPORT_Y + 60))
                 assert ImageChops.difference(before, after).getbbox() is None
         finally:

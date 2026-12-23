@@ -26,18 +26,29 @@ The X11 client packs document RGB directly into the destination pixel
 format. Browser controls fit in a separate strip buffer. This avoids
 allocating and uploading a second full-window frame for each image update.
 
-For scrolls where the renderer can reuse pixels, the X server shifts the
-overlap before the renderer paints the uncovered rows and CSS damage. Other
-scrolls paint fresh bands. Fixed-position content and pending image visibility
-still follow the painter's existing full-redraw rules. `test-scroll.py`
-checks the X11 pixels against a full repaint at the same positions. A cache retains up to 64 valid rows just past each
-edge of the viewport. Reversing an ordinary scroll can show those rows
-before painting anything else. Pixel storage is capped at 300 KiB at
-800 pixels wide and allocated only when a view first scrolls. An image
-arrival invalidates the recorded bands where the placeholder appeared.
-Untracked image effects and changes to layout invalidate the cache. CSS
-effect rows can be shown immediately from their original scroll position
-while the normal reference-band repaint completes.
+Scrolling, resizing and image damage leave the last complete view visible
+while the renderer works. An X11 transaction stages the changed rows and
+scrollbar positions in the backing pixmap, then copies the completed result
+to the window. Small vertical moves can copy the overlapping area on the
+server and upload only the exposed strip and repainted rows. Opening a new
+page normally still presents bands progressively.
+
+The renderer retains clean, document-anchored rows in 32-row bands. It can
+reuse bands beyond the immediately preceding viewport, including across page
+jumps. Pending-image rows and viewport-dependent effects go through the normal
+painter. Image arrivals invalidate intersecting bands. Canvas relayout and
+horizontal panning clear the cache so pixels from different layouts or
+horizontal origins cannot mix.
+
+The offscreen bands and one Back snapshot share a budget. The snapshot uses
+the X server's native pixel format and reappears while the page loads again.
+Viewport size and zoom must match, and an evicted snapshot can still supply the
+stored scroll position. The browser samples available guest memory during
+idle time and before navigation. The budget is at most one twenty-fourth of
+guest RAM, capped at 8 MiB. Low headroom discards offscreen pixels. Nearby and
+recent bands have priority during partial eviction. `M33_CACHE_KIB` can lower
+the cap. `test-render-memory.py` supplies controlled memory readings to exercise
+eviction and recovery during a live X11 session.
 
 The X11 window is mapped with an opening message already in its backing
 pixmap. With a window manager, the browser takes its first layout size from
@@ -45,15 +56,11 @@ the settled mapped window. Without a window manager, it uses the requested
 size immediately.
 
 An X11 input thread polls the connection while the browser thread paints.
-The input thread can shift already presented rows during a repaint. The
-browser thread drops obsolete paint output, abandons the old paint at a box
-or band boundary, and repaints the latest viewport. Queued input also
-preempts navigation, resize and image-damage paints. All document and
-renderer state stays on the browser thread. No extra viewport buffer is
-needed for the input thread. The RGB buffer keeps the rows that finished
-painting when interrupted. A row mask follows those pixels through subsequent
-scrolls. The browser redraws overlapping rows only when marked dirty by image
-changes or CSS effects, and reuploads cached rows lost during a preview shift.
+The browser drops obsolete work at a box or band boundary and keeps valid
+RGB rows in the existing CPU viewport. An interrupted paint never publishes
+an incomplete scroll frame. Only the final transfer holds the X11 connection
+for the presentation transaction. X11 input and address editing stay
+independent of the document engine.
 
 Run `m27/build-tuned.sh --incremental` in the pinned builder after
 `m23/build.sh --m25`. The CD uses `out/m28/stele-bitmap` as
@@ -84,7 +91,7 @@ Page scrollbars appear on axes with document overflow. Both thumbs can be
 dragged. The mouse wheel and scrollbar tracks work inside CSS overflow boxes.
 Shift+wheel scrolls horizontally. The viewport fits
 inside an allocation budget of 3840 × 2160 pixels and supports windows up
-to 4096 pixels tall. The scroll row cache stays within 300 KiB at all widths.
+to 4096 pixels tall.
 
 Ctrl+Plus, Ctrl+Minus and Ctrl+wheel change page zoom from 50% to 200%.
 Ctrl+0 resets it. Zoom changes CSS layout and scales both the paint and the

@@ -1,6 +1,6 @@
 const SCROLLBAR_SIZE: u32 = 11;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct AxisBar {
     rect: Rect,
     vertical: bool,
@@ -22,15 +22,15 @@ impl AxisBar {
         (top, size)
     }
 
-    fn draw(self, conn: &mut Connection, window: WindowId) -> R<()> {
+    fn stage(self, conn: &mut Connection, window: WindowId) -> R<()> {
         let (top, size) = self.thumb();
         let thumb = if self.vertical {
             Rect { x: self.rect.x + 1, y: self.rect.y + top as i32, w: self.rect.w - 2, h: size }
         } else {
             Rect { x: self.rect.x + top as i32, y: self.rect.y + 1, w: size, h: self.rect.h - 2 }
         };
-        conn.fill_rect(window, x11_rect(self.rect), 0xe1e1e1).map_err(err)?;
-        conn.fill_rect(window, x11_rect(thumb), 0x747474).map_err(err)
+        conn.stage_fill_rect(window, x11_rect(self.rect), 0xe1e1e1).map_err(err)?;
+        conn.stage_fill_rect(window, x11_rect(thumb), 0x747474).map_err(err)
     }
 
     fn point(self, x: i32, y: i32) -> i32 {
@@ -51,13 +51,12 @@ struct Scrollbars {
     horizontal: Option<AxisBar>,
     vertical: Option<AxisBar>,
     drag: Option<(bool, i32)>,
-    nested: bool,
 }
 
 impl Scrollbars {
-    fn draw(&self, conn: &mut Connection, window: WindowId) -> R<()> {
+    fn stage(&self, conn: &mut Connection, window: WindowId) -> R<()> {
         for bar in [self.horizontal, self.vertical].into_iter().flatten() {
-            bar.draw(conn, window)?;
+            bar.stage(conn, window)?;
         }
         Ok(())
     }
@@ -102,36 +101,31 @@ impl X11Ui {
         input.page_press_pending = false;
     }
 
-    fn set_scrollbars(&self, app: &App) -> R<()> {
-        let mut input = self.shared.input.lock().unwrap();
-        let Some(view) = &app.view else { return Ok(()); };
-        if (input.chrome.width, input.chrome.height) != (app.w, app.h) { return Ok(()); }
-        let vp = app.viewport();
-        let max_x = view.doc_width.saturating_sub(vp.w);
-        let max_y = view.doc_height.saturating_sub(vp.h);
-        let extent = SCROLLBAR_SIZE;
-        let horizontal = max_x > 0 && vp.h > extent && vp.w > 2 * extent;
-        let vertical = max_y > 0 && vp.w > extent && vp.h > 2 * extent;
-        input.bars.horizontal = horizontal.then_some(AxisBar {
-            rect: Rect { x: vp.x, y: vp.y + (vp.h - extent) as i32,
-                         w: vp.w - if vertical { extent } else { 0 }, h: extent },
-            vertical: false, offset: view.scroll_x, max: max_x,
-        });
-        input.bars.vertical = vertical.then_some(AxisBar {
-            rect: Rect { x: vp.x + (vp.w - extent) as i32, y: vp.y,
-                         w: extent, h: vp.h - if horizontal { extent } else { 0 } },
-            vertical: true, offset: view.scroll, max: max_y,
-        });
-        input.bars.nested = app.session.as_ref().is_some_and(|page|
-            unsafe { m32_nested(page.doc) != 0 });
-        input.bars.draw(&mut self.shared.conn.lock().unwrap(), self.shared.window)
-    }
-
     fn form_focus(&self, focused: bool) {
         let mut input = self.shared.input.lock().unwrap();
         input.form_focused = focused;
         input.page_press_pending = input.events.iter().any(|(action, _)| matches!(action,
             BrowserInput::Page(XIntent::Click { .. }) | BrowserInput::FormKey(protolith::x11::Key::Tab, _)));
+    }
+}
 
+impl Scrollbars {
+    fn for_view(vp: Rect, view: &View, drag: Option<(bool, i32)>) -> Self {
+        let max_x = view.doc_width.saturating_sub(vp.w);
+        let max_y = view.doc_height.saturating_sub(vp.h);
+        let extent = SCROLLBAR_SIZE;
+        let horizontal = max_x > 0 && vp.h > extent && vp.w > 2 * extent;
+        let vertical = max_y > 0 && vp.w > extent && vp.h > 2 * extent;
+        let horizontal_bar = horizontal.then_some(AxisBar {
+            rect: Rect { x: vp.x, y: vp.y + (vp.h - extent) as i32,
+                         w: vp.w - if vertical { extent } else { 0 }, h: extent },
+            vertical: false, offset: view.scroll_x, max: max_x,
+        });
+        let vertical_bar = vertical.then_some(AxisBar {
+            rect: Rect { x: vp.x + (vp.w - extent) as i32, y: vp.y,
+                         w: extent, h: vp.h - if horizontal { extent } else { 0 } },
+            vertical: true, offset: view.scroll, max: max_y,
+        });
+        Self { horizontal: horizontal_bar, vertical: vertical_bar, drag }
     }
 }

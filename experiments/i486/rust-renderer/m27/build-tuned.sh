@@ -35,6 +35,7 @@ if [[ $p == out/m28 ]]; then
     python3 "$incremental/patch-progressive.py" "$p/engine.c" "$p/images.inc" "$p/layout-generated.c"
     python3 "$incremental/patch-scroll-cache.py" "$p/engine.c" "$p/images.inc"
     python3 "$incremental/patch-browser.py" "$p/engine.c" "$p/layout-generated.c"
+    python3 "$incremental/patch-render-cache.py" "$p/engine.c"
     "$cc" "${flags[@]}" "${inc[@]}" -c "$d/src/forms.c" -o "$p/forms.o"
     extra_objects=("$p/forms.o")
 fi
