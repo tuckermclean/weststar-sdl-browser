@@ -10,7 +10,7 @@ def edit(path, old, new, count=1):
     path.write_text(text.replace(old, new))
 
 
-engine, css, layout = map(Path, sys.argv[1:])
+engine, css, layout, media = map(Path, sys.argv[1:])
 edit(engine, '    double zoom;', '    int zoom;')
 edit(engine, '''    for (unsigned i = 0; i < d->risk_count; i++) {
         d->risks[i].top = (int)floor(d->risks[i].top * d->zoom);
@@ -54,8 +54,25 @@ edit(engine, '''    d->layout_sheets = sheets;
     *scroll = reading_restore(d, anchor, *scroll);
     return 1;''')
 
-edit(css, 'static double\nresolve_font_size_px', '''static double reading_scale = 1.0;
-static ns_css_value *ns_css_value_cow(ns_style *, int);
+
+# A retained set can contain sheets picked for the old viewport while
+# intrinsic images were pending. Recollect on resize so link media,
+# scoped style blocks and @import conditions are all evaluated again.
+edit(engine, '''    GPtrArray *sheets = d->layout_sheets;
+    if (!sheets) {
+        sheets = g_ptr_array_new();
+        collect(d,sheets,d->base);
+    }''', '''    release_image_sheets(d->layout_sheets);
+    d->layout_sheets = NULL;
+    GPtrArray *sheets = g_ptr_array_new();
+    collect(d,sheets,d->base);''')
+
+
+edit(css, 'static __thread double g_calc_rem_px;', '''static __thread double g_calc_rem_px;
+static double reading_scale = 1.0;
+static gboolean reading_container_query;''')
+
+edit(css, 'static double\nresolve_font_size_px', '''static ns_css_value *ns_css_value_cow(ns_style *, int);
 
 void m35_set_reading_scale(int percent)
 {
@@ -148,3 +165,83 @@ edit(layout, '''        double w = css_w > 0 ? css_w : (size.has_width  ? size.w
         double scale = m35_reading_scale();
         double w = css_w > 0 ? css_w : (size.has_width  ? size.width  * scale : 0);
         double h = css_h > 0 ? css_h : (size.has_height ? size.height * scale : 0);''')
+
+# Media features use a smaller effective viewport at larger zoom, but the
+# layout viewport and the dimensions of the physical device are unchanged.
+# Keep the raw viewport and zoom in the dependency cache: declarations
+# with vw/vh must be refreshed even if the effective media size is equal.
+edit(media, '#define MQ_MAX_DEPTH 32', '''extern double m35_reading_scale(void);
+extern gboolean m35_media_calc_length(const char *, gsize, double, double, double *);
+
+#define MQ_MAX_DEPTH 32''')
+edit(media, '''    if (g_ascii_strcasecmp(unit, "vw") == 0) return v * mq_vw() / 100.0;
+    if (g_ascii_strcasecmp(unit, "vh") == 0) return v * mq_vh() / 100.0;
+    if (g_ascii_strcasecmp(unit, "vmin") == 0)
+        return v * MIN(mq_vw(), mq_vh()) / 100.0;
+    if (g_ascii_strcasecmp(unit, "vmax") == 0)
+        return v * MAX(mq_vw(), mq_vh()) / 100.0;''',
+     '''    if (g_ascii_strcasecmp(unit, "vw") == 0) return v * mq_vw() / (100.0 * m35_reading_scale());
+    if (g_ascii_strcasecmp(unit, "vh") == 0) return v * mq_vh() / (100.0 * m35_reading_scale());
+    if (g_ascii_strcasecmp(unit, "vmin") == 0)
+        return v * MIN(mq_vw(), mq_vh()) / (100.0 * m35_reading_scale());
+    if (g_ascii_strcasecmp(unit, "vmax") == 0)
+        return v * MAX(mq_vw(), mq_vh()) / (100.0 * m35_reading_scale());''')
+edit(media, '        if (!ns_css_calc_media(s, (gsize)(e - s), FALSE, &v)) return FALSE;',
+     '''        double scale = m35_reading_scale();
+        if (!m35_media_calc_length(s, (gsize)(e - s),
+                                  mq_vw() / scale, mq_vh() / scale, &v)) return FALSE;''')
+edit(media, '        *num = mq_vw();\n    else if (strcmp(n, "height") == 0 || strcmp(n, "block-size") == 0)\n        *num = mq_vh();',
+     '''        *num = mq_vw() / m35_reading_scale();
+    else if (strcmp(n, "height") == 0 || strcmp(n, "block-size") == 0)
+        *num = mq_vh() / m35_reading_scale();''')
+edit(media, '    double              vw, vh;', '    double              vw, vh, reading_scale;')
+edit(media, '    env->vh = mq_vh();', '''    env->vh = mq_vh();
+    env->reading_scale = m35_reading_scale();''')
+
+edit(css, '/* Reports whether a length term depends on font size or a percentage basis. */',
+     '''/* Use the query viewport only for this expression. Style declarations,
+ * including ones inside the media rule, still use the layout viewport. */
+gboolean
+m35_media_calc_length(const char *text, gsize len, double w, double h, double *out)
+{
+    double saved_w = g_viewport_w, saved_h = g_viewport_h;
+    g_viewport_w = w;
+    g_viewport_h = h;
+    gboolean ok = ns_css_calc_media(text, len, FALSE, out);
+    g_viewport_w = saved_w;
+    g_viewport_h = saved_h;
+    return ok;
+}
+
+/* Reports whether a length term depends on font size or a percentage basis. */''')
+
+# Resolve container query bounds in reading coordinates, then convert
+# back to layout pixels. Viewport/container units and percentages follow
+# their reference boxes and must not pick up an extra zoom multiplier.
+edit(css, '''    double block_size = block_container && block_container->height > 0
+        ? block_container->height : g_viewport_h;
+    switch (unit)''',
+     '''    double block_size = block_container && block_container->height > 0
+        ? block_container->height : g_viewport_h;
+    if (reading_container_query) {
+        if (inline_container && inline_container->width > 0) inline_size /= reading_scale;
+        if (block_container && block_container->height > 0) block_size /= reading_scale;
+    }
+    switch (unit)''')
+edit(css, '''    gboolean ok = resolve_to_px_pct(text, strlen(text), &px, &pct);
+    g_free(resolved);
+    if (!ok) return 0;
+    return px + pct / 100.0 * pct_basis;''', '''    double saved_w = g_viewport_w, saved_h = g_viewport_h;
+    double saved_rem = g_calc_rem_px;
+    g_viewport_w /= reading_scale;
+    g_viewport_h /= reading_scale;
+    g_calc_rem_px /= reading_scale;
+    reading_container_query = reading_scale != 1;
+    gboolean ok = resolve_to_px_pct(text, strlen(text), &px, &pct);
+    reading_container_query = FALSE;
+    g_viewport_w = saved_w;
+    g_viewport_h = saved_h;
+    g_calc_rem_px = saved_rem;
+    g_free(resolved);
+    if (!ok) return 0;
+    return px * reading_scale + pct / 100.0 * pct_basis;''')

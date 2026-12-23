@@ -84,5 +84,57 @@ def generate(directory):
     <img width=640 height=288 src=art.svg><p>SVG benchmark</p>''')
 
 
+def generate_breakpoints(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / 'link.css').write_text('#linked { background:#337755 }')
+    (directory / 'import.css').write_text('#imported { background:#337755 }')
+    for name in ('red', 'blue'):
+        (directory / f'{name}.svg').write_text(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="16">'
+            f'<rect width="48" height="16" fill="{name}"/></svg>')
+    viewport_ids = ('width', 'height', 'range', 'em', 'calc', 'viewport-units',
+                    'linked', 'imported', 'media-style', 'aspect', 'resolution')
+    container_ids = ('inline', 'block', 'container-range',
+                     'container-units', 'container-vw', 'container-aspect')
+    viewport_rows = ''.join(f'<div class="query-probe" id="{name}"></div>' for name in viewport_ids)
+    container_rows = ''.join(f'<div class="query-probe" id="{name}"></div>' for name in container_ids)
+    (directory / 'breakpoints.html').write_text('''<!doctype html>
+    <meta charset=utf-8>
+    <link rel="stylesheet" href="link.css" media="(max-width:650px)">
+    <style>
+    @import url("import.css") (max-height:350px);
+    body { margin:0 }
+    #viewport, #card, picture { position:absolute; top:0; left:0 }
+    #card { left:400px; width:400px; height:150px; container:card / size }
+    picture { top:205px }
+    .query-probe {
+        height:12px; width:100px; background:#94394b;
+    }
+    @media (max-width:650px) { #width { background:#337755 } }
+    @media (max-height:350px) { #height { background:#337755 } }
+    @media (575px < width < 690px) { #range { background:#337755 } }
+    @media (max-width:42em) { #em { background:#337755 } }
+    @media (max-width:calc(50vw + 330px)) { #calc { background:#337755 } }
+    @media (max-width:calc(50vw + 250px)) { #viewport-units { background:#337755 } }
+    @media (min-aspect-ratio:3/2) { #aspect { background:#337755 } }
+    @media (resolution:1dppx) { #resolution { background:#337755 } }
+    #viewport > #viewport-units { width:20vw }
+    @container card (max-inline-size:350px) { #inline { background:#337755 } }
+    @container card (max-block-size:130px) { #block { background:#337755 } }
+    @container card (290px <= width <= 335px) { #container-range { background:#337755 } }
+    @container card (max-width:calc(50cqw + 150px)) { #container-units { background:#337755 } }
+    @container card (max-width:calc(20vw + 170px)) { #container-vw { background:#337755 } }
+    @container card (min-aspect-ratio:2/1) { #container-aspect { background:#337755 } }
+    </style>
+    <style media="(max-width:650px)">
+      #media-style { background:#337755 }
+    </style>
+    ''' + f'<div id="viewport">{viewport_rows}</div><div id="card">{container_rows}</div>' +
+    '''<picture>
+      <source media="(max-width:650px)" srcset="red.svg">
+      <img width="48" height="16" src="blue.svg">
+    </picture>''')
+
+
 if __name__ == '__main__':
     generate(Path(sys.argv[1]))

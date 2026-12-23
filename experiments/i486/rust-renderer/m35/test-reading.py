@@ -8,7 +8,7 @@ import sys
 
 from PIL import Image, ImageChops, ImageGrab
 
-from fixtures import generate
+from fixtures import generate, generate_breakpoints
 
 M28 = Path(__file__).resolve().parent.parent / 'm28'
 controls = run_path(str(M28 / 'test-browser-controls.py'))
@@ -123,6 +123,54 @@ def anchor(binary, output):
             process.wait(timeout=5)
 
 
+def breakpoints(binary, output):
+    generate_breakpoints(output)
+    log = output / 'breakpoints.log'
+    page = (output / 'breakpoints.html').as_uri()
+    normal, matched = (148, 57, 75), (51, 119, 85)
+    sets = (
+        ({9, 10}, {5}),
+        ({0, 1, 2, 3, 4, 6, 7, 8, 9, 10}, {0, 1, 2, 5}),
+        ({0, 1, 3, 4, 6, 7, 8, 9, 10}, {0, 1, 3, 4, 5}),
+    )
+    with log.open('wb') as trace:
+        process = subprocess.Popen(['qemu-i386', '-cpu', '486', str(binary), '--x11', page],
+                                   stdout=trace, stderr=trace, env=os.environ | {
+                                       'M15_PROFILE': '1', 'M25_EAGER_IMAGES': '1',
+                                   })
+        try:
+            wait(process, log, lambda: 'M18 FINAL_PRESENT_US' in log.read_text())
+            window = xdo('search', '--name', 'Stele / Weststar M13')
+            xdo('windowfocus', window)
+
+            def check(zoom):
+                viewport, container = sets[(zoom - 100) // 25]
+                frame = ImageGrab.grab().convert('RGB')
+                frame.save(output / f'breakpoints-{zoom}.png')
+                for left, count, matches in [(0, 11, viewport), (400, 6, container)]:
+                    for row in range(count):
+                        value = frame.getpixel((left + 5, 32 + row * 12))
+                        assert value == (matched if row in matches else normal), (zoom, left, row, value)
+                vw_row = frame.getpixel((5, 32 + 5 * 12))
+                assert frame.getpixel((159, 32 + 5 * 12)) == vw_row
+                assert frame.getpixel((160, 32 + 5 * 12)) != vw_row
+                assert frame.getpixel((12, 240)) == ((0, 0, 255) if zoom == 100 else (255, 0, 0))
+
+            def change(key, zoom):
+                start = log.stat().st_size
+                xdo('key', key)
+                wait(process, log, lambda: 'M28 SCROLL_PRESENT y=0' in log.read_text()[start:])
+                check(zoom)
+
+            check(100)
+            change('ctrl+plus', 125)
+            change('ctrl+plus', 150)
+            change('ctrl+0', 100)
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
+
 def svg(binary, output):
     # A controlled triangle tests pixel-center winding, the diagonal and the
     # clip mask separately from the gradient-heavy performance fixture.
@@ -158,5 +206,6 @@ if __name__ == '__main__':
     generate(output)
     reading(binary, output)
     anchor(binary, output)
+    breakpoints(binary, output)
     svg(binary, output)
-    print('PASS: fixed image zoom, reading position, bitmap text, image sampling, and SVG clips')
+    print('PASS: fixed image zoom, reading position, bitmap text, image sampling, size breakpoints, and SVG clips')

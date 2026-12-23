@@ -45,7 +45,11 @@ if [[ $p == out/m28 || $reading == true ]]; then
 fi
 
 if $reading; then
-    python3 "$reading_sources/patch-reading.py" "$p/engine.c" "$p/css-generated.c" "$p/layout-generated.c"
+    cp "$d/src/css_media.c" "$p/css_media.c"
+    python3 "$reading_sources/patch-reading.py" "$p/engine.c" "$p/css-generated.c" \
+        "$p/layout-generated.c" "$p/css_media.c"
+    "$cc" "${flags[@]}" -Os "${inc[@]}" -c "$p/css_media.c" -o "$p/css_media.o"
+    "$ar" rcs "$p/browser-doc.a" "$p/css_media.o"
 fi
 for source in engine css-generated layout-generated paint-profile; do
     "$cc" "${flags[@]}" "${inc[@]}" -c "$p/$source.c" -o "$p/$source.o"

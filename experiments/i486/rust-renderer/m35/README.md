@@ -13,6 +13,15 @@ width and height attributes scale with the text. The CSS cascade scales
 the pixel part of image dimensions before resolving font-relative or
 percentage units. Relative units then resolve normally.
 
+Size breakpoints use reading coordinates. At 125%, a viewport or
+container that is 800 device pixels wide compares as 640 CSS pixels
+for its width query. Width, height, inline-size and block-size ranges
+follow the zoom. Ratios, orientation and stock device capabilities
+keep their regular meanings. Viewport units in layout declarations
+continue to use the actual viewport. Media-conditioned stylesheets and
+responsive image sources are reevaluated when the zoom changes,
+including when the browser still has pending images.
+
 Zoom remembers a text byte on a line near the top of the viewport and
 restores that line at the same screen offset after reflow. When an image
 is the anchor it saves the proportional position within that image.
@@ -149,3 +158,9 @@ The frozen Wikipedia page also kept its table of contents in view
 through 100%, 125%, 150%, and back to 100%. The scrollbar offset
 returned to the original 960 px. Scroll repaint, browser controls,
 and offline Back and Forward under memory pressure passed.
+
+The breakpoint fixture checks the 100%, 125%, 150% and reset transitions.
+It exercises viewport width and height, container inline and block axes,
+range syntax, font and viewport units, mixed lengths in `calc()`,
+stylesheet links, conditional imports and style blocks, and picture
+sources. The prior build failed the first 125% viewport-width check.
