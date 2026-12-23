@@ -5,14 +5,17 @@ cd "$(dirname -- "$0")/../../../.."
 # Run inside the same builder as m23/build.sh, after its --m25 build.
 root=$PWD
 p=out/m27-tuned
+reading=false
 case ${1:-} in
     --resample) p=out/m27-resample ;;
     --incremental) p=out/m28 ;;
+    --reading) p=out/m35; reading=true ;;
 esac
 base=out/m25
 d=out/m09
 m=experiments/i486/rust-renderer/m27
 incremental=experiments/i486/rust-renderer/m28
+reading_sources=experiments/i486/rust-renderer/m35
 cross=${CROSS_COMPILE:-i486-linux-musl-}
 cc=${cross}gcc
 ar=${cross}gcc-ar
@@ -29,7 +32,7 @@ python3 "$m/patch-backgrounds.py" "$p/engine.c" "$p/layout-generated.c" "$p/pain
 patch -s "$p/engine.c" < "$m/paint-profile.patch"
 python3 "$m/patch-ua.py" "$p/css-generated.c"
 extra_objects=()
-if [[ $p == out/m28 ]]; then
+if [[ $p == out/m28 || $reading == true ]]; then
     cp experiments/i486/rust-renderer/m25/images.inc "$p/images.inc"
     python3 "$incremental/patch-engine.py" "$p/engine.c" "$p/images.inc" "$p/paint-profile.c"
     python3 "$incremental/patch-progressive.py" "$p/engine.c" "$p/images.inc" "$p/layout-generated.c"
@@ -41,24 +44,44 @@ if [[ $p == out/m28 ]]; then
     extra_objects=("$p/forms.o")
 fi
 
+if $reading; then
+    python3 "$reading_sources/patch-reading.py" "$p/engine.c" "$p/css-generated.c" "$p/layout-generated.c"
+fi
 for source in engine css-generated layout-generated paint-profile; do
     "$cc" "${flags[@]}" "${inc[@]}" -c "$p/$source.c" -o "$p/$source.o"
 done
 mv "$p/css-generated.o" "$p/css.o"
 "$ar" rcs "$p/browser-doc.a" "$p/css.o"
 gfx=$base/fast-gfx.a
+text=$base/text-native.o
+svg=$base/svg-static.o
 if [[ $p != out/m27-tuned ]]; then
     cp src/gfx/gfx-pattern.c "$p/pattern.c"
     python3 "$m/patch-downsample.py" "$p/pattern.c"
-    "$cc" "${flags[@]}" -Os -Isrc/gfx -c "$p/pattern.c" -o "$p/gfx-pattern.o"
     gfx=$p/fast-gfx.a
     cp "$base/fast-gfx.a" "$gfx"
+    if $reading; then
+        cp "$base"/{text-fast.c,gfx-context.c,svg-static.c} "$p/"
+        cp src/gfx/gfx-raster.c "$p/"
+        python3 "$reading_sources/patch-text.py" "$p/text-fast.c" "$p/gfx-context.c"
+        python3 "$reading_sources/patch-graphics.py" "$p/gfx-raster.c" "$p/gfx-context.c" \
+            "$p/svg-static.c" "$p/pattern.c"
+        for source in gfx-context gfx-raster; do
+            "$cc" "${flags[@]}" -Os -Isrc/gfx -c "$p/$source.c" -o "$p/$source.o"
+        done
+        "$ar" rcs "$gfx" "$p/gfx-context.o" "$p/gfx-raster.o"
+        text=$p/text-native.o
+        svg=$p/svg-static.o
+        "$cc" "${flags[@]}" -Os -I"$base/fonts" "${inc[@]}" -c "$p/text-fast.c" -o "$text"
+        "$cc" "${flags[@]}" -Os "${inc[@]}" -c "$p/svg-static.c" -o "$svg"
+    fi
+    "$cc" "${flags[@]}" -Os -Isrc/gfx -c "$p/pattern.c" -o "$p/gfx-pattern.o"
     "$ar" rcs "$gfx" "$p/gfx-pattern.o"
 fi
 "$cc" "${flags[@]}" -r -nostdlib -no-pie -flinker-output=nolto-rel \
-    "$p/engine.o" "${extra_objects[@]}" "$base/fallbacks.o" "$base/svg-static.o" \
+    "$p/engine.o" "${extra_objects[@]}" "$base/fallbacks.o" "$svg" \
     "$p/paint-profile.o" "$d/objects/texture.o" "$p/layout-generated.o" \
-    "$base/text-native.o" "$d/objects/anim.o" "$d/objects/selection.o" \
+    "$text" "$d/objects/anim.o" "$d/objects/selection.o" \
     -Wl,--start-group "$p/browser-doc.a" "${lex[0]}" "$gfx" -Wl,--end-group \
     -o "$p/engine-bitmap.o"
 
@@ -68,7 +91,7 @@ cp --remove-destination "$p/engine-bitmap.o" "$p/engine-$digest.o"
 
 cd stele
 export CARGO_TARGET_DIR="$PWD/target"
-if [[ $p == out/m28 ]]; then
+if [[ $p == out/m28 || $reading == true ]]; then
     CARGO_TARGET_DIR="${M28_CARGO_TARGET_DIR:-$root/$p/rust-target}"
     vendor=vendor/protolith-0.1.0
     backup=$(mktemp -d "$root/$p/shell.XXXXXXXX")
@@ -85,6 +108,7 @@ if [[ $p == out/m28 ]]; then
     trap restore EXIT
     python3 "$root/$incremental/patch-http-limit.py" src/fetch/http1.rs
     python3 "$root/$incremental/patch-shell.py" src/bin/m13.rs "$vendor" "$root/$incremental/x11-bands.rs"
+    if $reading; then python3 "$root/$reading_sources/patch-shell.py" src/bin/m13.rs; fi
     cargo clean -p protolith --release --offline --locked --config vendor/cargo-config.toml \
         --target targets/i486-monolith-linux-musl.json -Zjson-target-spec
 fi

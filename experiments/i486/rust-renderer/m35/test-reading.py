@@ -1,0 +1,145 @@
+"""Exercise text zoom and the hard-edge SVG path in the actual i486 binary."""
+from pathlib import Path
+from runpy import run_path
+import os
+import re
+import subprocess
+import sys
+
+from PIL import Image, ImageChops, ImageGrab
+
+from fixtures import generate
+
+M28 = Path(__file__).resolve().parent.parent / 'm28'
+controls = run_path(str(M28 / 'test-browser-controls.py'))
+wait, xdo = controls['wait'], controls['xdo']
+
+
+def verify_bars(frame, widths):
+    green = (51, 119, 85)
+    for y, width in zip((33, 53, 73, 93, 113), widths):
+        assert frame.getpixel((width - 1, y)) == green, (y, width)
+        assert frame.getpixel((width, y)) != green, (y, width)
+
+
+def verify_images(frame, natural_width):
+    for y in range(131, 154):
+        assert set(frame.crop((1, y, 95, y + 1)).getdata()) == {
+            (255, 0, 0), (0, 0, 255),
+        }
+    assert frame.getpixel((103 + natural_width, 128)) in ((255, 0, 0), (0, 0, 255))
+    assert frame.getpixel((104 + natural_width, 128)) == frame.getpixel((500, 128))
+
+
+def verify_text(frame):
+    for color, y0, y1 in [((40, 53, 130), 168, 218), ((100, 48, 114), 218, 270)]:
+        glyphs = frame.crop((0, y0, 320, y1))
+        assert any(pixel == color for pixel in glyphs.getdata())
+        assert any(sum(glyphs.getpixel((x, y)) == color for x in range(glyphs.width)) > 80
+                   for y in range(glyphs.height)), 'missing decoration span'
+        assert set(glyphs.getdata()) <= {frame.getpixel((500, y0)), color}, 'text contains smoothed edges'
+
+
+def reading(binary, output):
+    log = output / 'reading.log'
+    env = os.environ | {'M15_PROFILE': '1', 'M17_STATS': '1', 'M25_EAGER_IMAGES': '1'}
+    url = (output / 'reading.html').as_uri()
+    with log.open('wb') as trace:
+        process = subprocess.Popen(['qemu-i386', '-cpu', '486', str(binary), '--x11', url],
+                                   stdout=trace, stderr=trace, env=env)
+        try:
+            wait(process, log, lambda: 'M18 FINAL_PRESENT_US' in log.read_text())
+            before = ImageGrab.grab().convert('RGB')
+            before.save(output / 'reading-100.png')
+            verify_bars(before, (160, 140, 100, 160, 160))
+            verify_images(before, 4)
+            verify_text(before)
+            window = xdo('search', '--name', 'Stele / Weststar M13')
+            xdo('windowfocus', window)
+
+            def change(key):
+                start = log.stat().st_size
+                xdo('key', key)
+                wait(process, log, lambda: 'M28 SCROLL_PRESENT y=0' in log.read_text()[start:])
+                return ImageGrab.grab().convert('RGB')
+
+            after = change('ctrl+plus')
+            after.save(output / 'reading-125.png')
+            # The browser keeps the 800px CSS viewport. Only font-relative
+            # widths and unsized raster images respond to the reading scale.
+            verify_bars(after, (200, 175, 100, 200, 200))
+            verify_images(after, 5)
+            verify_text(after)
+            reset = change('ctrl+0')
+            assert ImageChops.difference(before.crop((0, 28, 780, 465)),
+                                         reset.crop((0, 28, 780, 465))).getbbox() is None
+            assert re.search(r'M17 TEXT blit=[1-9]', log.read_text())
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
+
+def anchor(binary, output):
+    fixture = output / 'anchor.html'
+    prose = 'A reading zoom should keep the paragraph at the top of the screen. ' * 60
+    fixture.write_text('''<!doctype html><style>
+        body { margin:0 } p { margin:0; max-width:420px }
+        #mark { height:80px; background:#337755 }
+        #after { height:1000px }
+        </style>''' + f'<p>{prose}</p><div id=mark>Reading position</div><div id=after></div>')
+    log = output / 'anchor.log'
+    with log.open('wb') as trace:
+        process = subprocess.Popen(['qemu-i386', '-cpu', '486', str(binary), '--x11',
+                                    fixture.as_uri() + '#mark'], stdout=trace, stderr=trace,
+                                    env=os.environ | {'M15_PROFILE': '1'})
+        try:
+            wait(process, log, lambda: 'M18 FINAL_PRESENT_US' in log.read_text())
+            assert ImageGrab.grab().getpixel((300, 35)) == (51, 119, 85)
+            window = xdo('search', '--name', 'Stele / Weststar M13')
+            xdo('windowfocus', window)
+            start = log.stat().st_size
+            xdo('key', 'ctrl+plus')
+            wait(process, log, lambda: 'M28 SCROLL_PRESENT' in log.read_text()[start:])
+            assert ImageGrab.grab().getpixel((300, 35)) == (51, 119, 85)
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
+
+def svg(binary, output):
+    # A controlled triangle tests pixel-center winding, the diagonal and the
+    # clip mask separately from the gradient-heavy performance fixture.
+    fixture = output / 'edges.html'
+    fixture.write_text('''<!doctype html><style>body{margin:0}</style>
+    <svg width="64" height="64" viewBox="0 0 64 64">
+    <defs><clipPath id="c"><path d="M1 1H60V58Z"/></clipPath></defs>
+    <path fill="red" clip-path="url(#c)" fill-rule="evenodd"
+          d="M0 0H62V60H0Z M38 12H48V22H38Z"/>
+    </svg>''')
+    images = []
+    for name, environment in [('hard', {}), ('smooth', {'M35_SVG_AA': '1'})]:
+        path = output / f'{name}.png'
+        env = os.environ | environment | {'M35_SVG_PROFILE': '1'}
+        result = subprocess.run(['qemu-i386', '-cpu', '486', str(binary),
+                                '--capture', fixture.as_uri(), str(path)],
+                                capture_output=True, text=True, check=True, env=env)
+        (output / f'{name}.log').write_text(result.stderr)
+        images.append(Image.open(path).convert('RGB').crop((0, 28, 64, 92)))
+    hard, smooth = images
+    red, white = (255, 0, 0), hard.getpixel((63, 63))
+    assert set(hard.getdata()) == {red, white}
+    assert len(set(smooth.getdata())) > 2
+    for image in images:
+        assert image.getpixel((50, 6)) == red
+        assert image.getpixel((42, 17)) == white
+        assert image.getpixel((6, 50)) == white
+
+
+if __name__ == '__main__':
+    binary = Path(sys.argv[1]).resolve()
+    output = Path(sys.argv[2]).resolve()
+    generate(output)
+    reading(binary, output)
+    anchor(binary, output)
+    svg(binary, output)
+    print('PASS: font-led zoom, bitmap decorations, image sizing and sampling, SVG edges and clips')
