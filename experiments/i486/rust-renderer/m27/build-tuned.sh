@@ -28,11 +28,15 @@ cp "$base"/{engine.c,css-generated.c,layout-generated.c,paint-profile.c,browser-
 python3 "$m/patch-backgrounds.py" "$p/engine.c" "$p/layout-generated.c" "$p/paint-profile.c"
 patch -s "$p/engine.c" < "$m/paint-profile.patch"
 python3 "$m/patch-ua.py" "$p/css-generated.c"
+extra_objects=()
 if [[ $p == out/m28 ]]; then
     cp experiments/i486/rust-renderer/m25/images.inc "$p/images.inc"
     python3 "$incremental/patch-engine.py" "$p/engine.c" "$p/images.inc" "$p/paint-profile.c"
     python3 "$incremental/patch-progressive.py" "$p/engine.c" "$p/images.inc" "$p/layout-generated.c"
     python3 "$incremental/patch-scroll-cache.py" "$p/engine.c" "$p/images.inc"
+    python3 "$incremental/patch-browser.py" "$p/engine.c" "$p/layout-generated.c"
+    "$cc" "${flags[@]}" "${inc[@]}" -c "$d/src/forms.c" -o "$p/forms.o"
+    extra_objects=("$p/forms.o")
 fi
 
 for source in engine css-generated layout-generated paint-profile; do
@@ -50,7 +54,7 @@ if [[ $p != out/m27-tuned ]]; then
     "$ar" rcs "$gfx" "$p/gfx-pattern.o"
 fi
 "$cc" "${flags[@]}" -r -nostdlib -no-pie -flinker-output=nolto-rel \
-    "$p/engine.o" "$base/fallbacks.o" "$base/svg-static.o" \
+    "$p/engine.o" "${extra_objects[@]}" "$base/fallbacks.o" "$base/svg-static.o" \
     "$p/paint-profile.o" "$d/objects/texture.o" "$p/layout-generated.o" \
     "$base/text-native.o" "$d/objects/anim.o" "$d/objects/selection.o" \
     -Wl,--start-group "$p/browser-doc.a" "${lex[0]}" "$gfx" -Wl,--end-group \

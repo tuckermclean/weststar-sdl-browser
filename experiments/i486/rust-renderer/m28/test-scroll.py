@@ -69,7 +69,9 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
                     interrupted, final = 60, 120
                 elif interrupt == "after_band":
                     send("key", "Page_Down")
-                    region = (0, 30, 800, 110)
+                    # The scrollbar thumb reaches its final position separately
+                    # from the first completed document band.
+                    region = (0, 30, 780, 110)
                     expected = first_frame.crop(region)
                     wait_for(process, log, lambda: not ImageChops.difference(
                         expected, grab_document().crop(region)).getbbox())
@@ -118,7 +120,10 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
             for key, position in steps:
                 start = log.stat().st_size
                 marker = f"M28 SCROLL_PRESENT y={position} "
-                subprocess.run(["xdotool", "key", key], check=True)
+                if key == "wheel-down":
+                    subprocess.run(["xdotool", "mousemove", "420", "180", "click", "5"], check=True)
+                else:
+                    subprocess.run(["xdotool", "key", key], check=True)
                 wait_for(process, log, lambda: marker in log.read_text()[start:])
                 shifts.append(f"M28 SCROLL_SHIFT y={position} " in log.read_text()[start:])
                 frames.append(grab_document())
@@ -138,7 +143,7 @@ def main():
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    steps = [("Down", 60), ("Down", 120), ("Up", 60), ("Up", 0), ("Page_Down", 480), ("Down", 540), ("Up", 480), ("Down", 540)]
+    steps = [("wheel-down", 60), ("Down", 120), ("Up", 60), ("Up", 0), ("Page_Down", 480), ("Down", 540), ("Up", 480), ("Down", 540)]
     url = args.wikipedia.as_uri()
     reference, full_shifts = capture_scroll(args.binary, url, args.output, "full", steps, True)
     candidate, shifts = capture_scroll(args.binary, url, args.output, "incremental", steps, False)

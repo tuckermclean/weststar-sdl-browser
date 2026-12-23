@@ -51,12 +51,13 @@ def open_browser(binary, url, log_path):
                 process.wait()
 
 
-def wait_for_pixels(process, log_path, pixels):
+def wait_for_pixels(process, log_path, pixels, ready=lambda: True):
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline and process.poll() is None:
-        frame = ImageGrab.grab()
-        if all(frame.getpixel((x, y + VIEWPORT_Y)) == color for (x, y), color in pixels):
-            return frame
+        if ready():
+            frame = ImageGrab.grab()
+            if all(frame.getpixel((x, y + VIEWPORT_Y)) == color for (x, y), color in pixels):
+                return frame
         time.sleep(0.025)
     raise AssertionError(f"missing window pixels {pixels}\n{log_path.read_text()}")
 
@@ -279,7 +280,7 @@ footer { height:35px; background:#000 }
                     ((30, 50), resources["first.png"][1]),
                     ((30, 140), resources["second.png"][1]),
                     ((700, 205), (192, 128, 32)),
-                ])
+                ], ready=lambda: log.read_text().count("M30 IMAGE_LAYOUT") == 2)
                 settled.save(output / "intrinsic-settled.png")
                 eager = output / "intrinsic-eager.png"
                 with (output / "intrinsic-eager.log").open("wb") as reference_log:

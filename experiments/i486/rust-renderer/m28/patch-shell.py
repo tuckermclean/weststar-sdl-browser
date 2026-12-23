@@ -164,7 +164,7 @@ edit(shell, "page.render_with(vp.w,vp.h,0,None,None,Some(&mut sink))?",
      "page.render_with(vp.w,vp.h,0,None,None,Some((&mut sink,false,None)))?")
 
 anchor = "struct ImageResponse {"
-edit(shell, anchor, impl.with_name("x11-input.rs").read_text() + "\n" + impl.read_text() + "\n" + anchor)
+edit(shell, anchor, impl.with_name("x11-input.rs").read_text() + "\n" + impl.with_name("x11-browser.rs").read_text() + "\n" + impl.read_text() + "\n" + anchor)
 source = shell.read_text()
 start = source.index("fn refresh(")
 end = source.index("use std::cell::Cell;", start)
@@ -279,3 +279,158 @@ edit(shell, "                // Only the X11 thread touches C state. A reply fro
 edit(shell, "                        unsafe { m25_finish_image(page.doc, ticket, ptr::null()) };",
      """                        let failed = unsafe { m25_finish_image(page.doc, ticket, ptr::null()) };
                         if failed == IMAGE_RELAYOUT || damage == 0 { damage = failed; }""")
+
+# Extend the shared document session, keeping headless callers at 100% zoom.
+edit(shell, "use stele::backend::x11::{self as xproto, XIntent, EditIntent};",
+     "use stele::backend::x11::{XIntent, EditIntent};\nuse stele::fetch::{Fetch, http1::Http1Client};")
+edit(shell, "    fn m25_open(html:", "    fn m32_open(html:")
+edit(shell, "ctx:*mut c_void,defer_fixed_images:i32)->*mut c_void;",
+     "ctx:*mut c_void,defer_fixed_images:i32,zoom:i32)->*mut c_void;")
+edit(shell, "    fn m13_height(doc:*const c_void)->i32;", """    fn m13_height(doc:*const c_void)->i32;
+    fn m32_width(doc: *const c_void) -> i32;
+    fn m32_nested(doc: *const c_void) -> i32;
+    fn m32_resize(doc: *mut c_void, w: i32, h: i32, zoom: i32) -> i32;
+    fn m32_pan(doc: *mut c_void, x: i32) -> i32;
+    fn m32_scroll_block(doc: *mut c_void, scroll: i32, x: i32, y: i32, dx: i32, dy: i32) -> i32;
+    fn m32_block_bar(doc: *mut c_void, scroll: i32, x: i32, y: i32) -> i32;
+    fn m32_control(doc: *mut c_void, scroll: i32, x: i32, y: i32) -> *const c_void;
+    fn m32_control_kind(node: *const c_void) -> i32;
+    fn m32_value(node: *const c_void) -> *const c_char;
+    fn m32_edit(doc: *mut c_void, node: *mut c_void, value: *const c_char, caret: usize);
+    fn m32_check(doc: *mut c_void, node: *mut c_void);
+    fn m32_tab(doc: *mut c_void, node: *const c_void, reverse: i32) -> *const c_void;
+    fn m32_submit(doc: *mut c_void, node: *const c_void,
+        save: unsafe extern "C" fn(*mut c_void, i32, *const c_char, *const u8, usize),
+        ctx: *mut c_void) -> i32;""")
+edit(shell, "struct Resources {\n    base: Url,", """struct Resources {
+    ui: Option<std::sync::Weak<X11Shared>>,
+    http: Option<Http1Client>,
+    base: Url,""")
+edit(shell, "        Self { base,trusted,css_bytes", "        Self { ui: None, http: None, base,trusted,css_bytes")
+edit(shell, "    fn get(&mut self, kind:u32, href:&str)", """    fn fetch(&mut self, url: Url) -> Result<fetch::Response, fetch::FetchError> {
+        let request = Request::get(url);
+        if let Some(http) = self.http.as_mut().filter(|_|
+            matches!(request.url.scheme().as_str(), "http" | "https"))
+        {
+            http.fetch(&request)
+        } else {
+            fetch::fetch(&request)
+        }
+    }
+
+    fn get(&mut self, kind:u32, href:&str)""")
+edit(shell, "        let r=fetch::fetch(&Request::get(url)).ok()?;", "        let r=self.fetch(url).ok()?;")
+edit(shell, "        let name=url.as_str().to_string();\n        let r=match fetch::fetch(&Request::get(url))",
+     """        let name=url.as_str().to_string();
+        if let Some(ui) = self.ui.as_ref().and_then(std::sync::Weak::upgrade) {
+            ui.resource_status(format!("Loading stylesheet {}", asset_name(&url)));
+        }
+        let r=match self.fetch(url)""")
+edit(shell, "        if r.status/100!=2{eprintln!(\"M19 CSS REJECT", """        if let Some(ui) = self.ui.as_ref().and_then(std::sync::Weak::upgrade) {
+            ui.resource_status("Applying styles and laying out page".into());
+        }
+        if r.status/100!=2{eprintln!("M19 CSS REJECT""")
+edit(shell, "struct Session {\n    final_url: Url,", """struct Session {
+    zoom: u32,
+    opened_zoom: u32,
+    scroll_x: u32,
+    final_url: Url,""")
+edit(shell, "w:u32,h:u32,scroll:u32,doc_height:u32,rgb", "w:u32,h:u32,scroll:u32,doc_height:u32,scroll_x:u32,doc_width:u32,rgb")
+edit(shell, """    fn load(url:&Url,trusted:bool)->R<Self>{
+        if !allowed(url,trusted){return Err("network requires --trusted-network (experimental C engine)".into());}
+        let r=fetch::fetch(&Request::get(Url::new(without_fragment(url.as_str())))).map_err(fetch::err_to_string)?;""",
+     """    fn load(url:&Url,trusted:bool)->R<Self>{
+        Self::load_request(Request::get(url.clone()), trusted, None, None)
+    }
+
+    fn load_request(mut request: Request, trusted: bool, mut http: Option<&mut Http1Client>,
+                    ui: Option<std::sync::Weak<X11Shared>>) -> R<Self> {
+        if !allowed(&request.url,trusted){return Err("network requires --trusted-network (experimental C engine)".into());}
+        request.url = Url::new(without_fragment(request.url.as_str()));
+        let result = if let Some(client) = http.as_deref_mut().filter(|_|
+            matches!(request.url.scheme().as_str(), "http" | "https"))
+        {
+            client.fetch(&request)
+        } else {
+            fetch::fetch(&request)
+        };
+        let r = result.map_err(fetch::err_to_string)?;""")
+edit(shell, '        eprintln!("M13 DOCUMENT {} bytes={}",r.final_url.as_str(),body.len());\n        let res=Resources::new(r.final_url.clone(),trusted);\n        Ok(Self{final_url:r.final_url,body,resources:Box::new(res),doc:ptr::null_mut(),dims:(0,0),defer_fixed_images:false})',
+     '''        let log_url = r.final_url.as_str().split('?').next().unwrap_or("");
+        eprintln!("M13 DOCUMENT {log_url} bytes={}",body.len());
+        let mut res=Resources::new(r.final_url.clone(),trusted);
+        res.ui = ui;
+        res.http = http.as_deref().cloned();
+        Ok(Self{zoom:100,opened_zoom:100,scroll_x:0,final_url:r.final_url,body,
+            resources:Box::new(res),doc:ptr::null_mut(),dims:(0,0),defer_fixed_images:false})''')
+edit(shell, """        if w==0||w>800||h==0||h>600{return Err("viewport outside 1..800 x 1..600".into());}
+        if self.doc.is_null()||self.dims!=(w,h){
+            self.close();
+            previous=None;""", """        if !viewport_fits(w,h.saturating_add(chrome::TOP_H + chrome::STATUS_H)) {
+            return Err("Viewport exceeds the display buffer budget".into());
+        }
+        if self.doc.is_null()||self.dims!=(w,h)||self.zoom!=self.opened_zoom {
+            previous=None;""")
+edit(shell, """            self.doc=unsafe{m25_open(self.body.as_ptr(),self.body.len(),w as i32,h as i32,base.as_ptr(),resource,ctx,self.defer_fixed_images as i32)};""",
+     """            if self.doc.is_null() {
+                self.doc = unsafe { m32_open(self.body.as_ptr(), self.body.len(), w as i32, h as i32,
+                    base.as_ptr(), resource, ctx, self.defer_fixed_images as i32, self.zoom as i32) };
+            } else if unsafe { m32_resize(self.doc, w as i32, h as i32, self.zoom as i32) } == 0 {
+                self.close();
+                return Err("Could not lay out the resized page".into());
+            }
+            self.opened_zoom = self.zoom;""")
+edit(shell, '        if dh<h as i32||dh>20000{return Err("invalid document height".into());}',
+     '''        let dw = unsafe { m32_width(self.doc) };
+        if dh < h as i32 || dw < w as i32 {return Err("invalid document size".into());}
+        let scroll_x = unsafe { m32_pan(self.doc, self.scroll_x as i32) } as u32;
+        let doc_width = dw as u32;
+        self.scroll_x = scroll_x;''')
+# Three View constructions share the same dimensions and applied scroll.
+edit_source = shell.read_text().replace("w,h,scroll,doc_height:dh as u32,rgb",
+                                       "w,h,scroll,doc_height:dh as u32,scroll_x,doc_width,rgb")
+shell.write_text(edit_source)
+edit(shell, "let prior = if reuse && (interactive || !v.needs_repaint)", "let prior = if v.scroll_x == scroll_x && reuse && (interactive || !v.needs_repaint)")
+edit(shell, "struct App {\n    defer_fixed_images:", """struct App {
+    zoom: u32,
+    scroll_x: u32,
+    http: Http1Client,
+    request: Option<Request>,
+    form: Option<FormEdit>,
+    defer_fixed_images:""")
+edit(shell, "Self{defer_fixed_images:false,history:", """Self{zoom:100,scroll_x:0,http:Http1Client::new(),request:None,form:None,
+            defer_fixed_images:false,history:""")
+edit(shell, "    fn viewport(&self)->Rect{", """    fn page_status(&self) -> String {
+        if self.loading {
+            format!("Painting page | Zoom {}%", self.zoom)
+        } else {
+            format!("Ready | Zoom {}%", self.zoom)
+        }
+    }
+
+    fn viewport(&self)->Rect{""")
+edit(shell, '        if w>800||h>600||w==0||h<64{return Err("display exceeds 800x600 experiment".into());}',
+     '        if !viewport_fits(w, h) {return Err("Display exceeds the viewport buffer budget".into());}')
+edit(shell, "    pending: Option<(u64, std::thread::JoinHandle<Option<ImageResponse>>)>,",
+     "    pending: Option<(u64, std::thread::JoinHandle<Option<ImageResponse>>, String)>,")
+edit(shell, "is_some_and(|(_, worker)| worker.is_finished())", "is_some_and(|(_, worker, _)| worker.is_finished())")
+edit(shell, "let (ticket, worker) = self.pending.take().unwrap();", "let (ticket, worker, _) = self.pending.take().unwrap();")
+edit(shell, """                let trusted = page.resources.trusted;
+                match std::thread""", """                let trusted = page.resources.trusted;
+                let http = page.resources.http.clone();
+                let name = href.as_deref().map(|href| asset_name(&base.resolve(href))).unwrap_or_default();
+                match std::thread""")
+edit(shell, "                    let mut resources = Resources::new(base, trusted);",
+     "                    let mut resources = Resources::new(base, trusted);\n                    resources.http = http;")
+edit(shell, "Ok(worker) => self.pending = Some((ticket, worker)),", "Ok(worker) => self.pending = Some((ticket, worker, name)),")
+source = shell.read_text()
+start = source.index("fn run_x11(")
+end = source.index("fn run()->R<()>", start)
+modules = ["x11-scrollbars.rs", "x11-forms.rs", "x11-loop.rs"]
+shell.write_text(source[:start] + "\n\n".join(impl.with_name(name).read_text() for name in modules)
+                 + "\n\n" + source[end:])
+# The former X11 fail path composed a full RGBA frame on top of render bands.
+source = shell.read_text()
+start = source.index("    fn present(&self,conn:&X11Ui")
+end = source.index("    }\n}", start)
+shell.write_text(source[:start] + source[end + len("    }\n"):])

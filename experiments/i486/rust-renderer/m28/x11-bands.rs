@@ -8,24 +8,8 @@ unsafe extern "C" fn paint_current(ctx: *mut c_void) -> i32 {
 
 fn present_x11_chrome(app: &App, conn: &X11Ui,
                       window: protolith::x11::WindowId, url: &str) -> R<()> {
-    let layout = chrome::layout(app.w, app.h);
-    let mut packed = layout;
-    packed.status.y = layout.top.h as i32;
-    let edit = app.edit.focused.then_some((app.edit.buffer.as_str(), app.edit.cursor));
-    let state = chrome::ChromeState {
-        url, edit, status: &app.status, loading: app.loading, throbber_frame: 0,
-        can_go_back: app.history.can_go_back(), can_go_forward: app.history.can_go_forward(),
-    };
-    let mut surface = MemSurface::white_canvas(app.w, layout.top.h + layout.status.h);
-    chrome::draw(&mut surface, &packed, &state);
-    let stride = app.w as usize * 4;
-    for (source, target) in [(packed.top, layout.top), (packed.status, layout.status)] {
-        let start = source.y as usize * stride;
-        let bytes = &surface.bytes()[start..start + source.h as usize * stride];
-        let frame = protolith::Frame::rgba8(bytes, app.w, source.h).map_err(err)?;
-        conn.draw(|x| x.present_at(window, &frame, target.x, target.y).map_err(err))?;
-    }
-    Ok(())
+    let _ = window;
+    conn.state(app, url)
 }
 
 fn present_startup(conn: &X11Ui, window: WindowId, viewport: Rect, message: &str) -> R<()> {
@@ -61,10 +45,11 @@ fn draw_x11_chrome(app: &App, conn: &X11Ui, window: WindowId) -> R<()> {
 
 fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()> {
     app.loading = true;
-    app.status = "Loading via Stele...".into();
+    app.status = "Fetching document".into();
+    conn.clear_page_ui();
     let vp = app.viewport();
     if !greeted && app.view.is_none() {
-        conn.draw(|x| x.fill_rect(window, protolith::Rect::from_size(app.w, app.h), 0xffffff).map_err(err))?;
+        conn.draw(|x| x.fill_rect(window, x11_rect(vp), 0xffffff).map_err(err))?;
         present_startup(conn, window, vp, "Opening document")?;
     }
     present_x11_chrome(app, conn, window, app.history.current().as_str())?;
@@ -72,21 +57,32 @@ fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()
         app.status = format!("Failed: {error}");
         eprintln!("{}", app.status);
         app.loading = false;
-        app.present(conn, window)?;
+        draw_x11_chrome(app, conn, window)?;
         if app.view.is_none() {
+            conn.draw(|x| x.fill_rect(window, x11_rect(vp), 0xffffff).map_err(err))?;
             present_startup(conn, window, vp, "Could not open the document")?;
         }
     }
-    Ok(())
+    conn.finish_navigation()
 }
 
 fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
     let start = Instant::now();
+    let vp = app.viewport();
+    let submission = app.request.is_some();
+    let mut page = Session::load_request(
+        app.request.take().unwrap_or_else(|| Request::get(app.history.current().clone())),
+        app.trusted, Some(&mut app.http), Some(Arc::downgrade(&conn.shared)),
+    )?;
+    if submission {
+        app.history.navigate(page.final_url.clone());
+    }
     let had_document = app.view.take().is_some();
     app.session = None;
-    let vp = app.viewport();
-    let ticket = conn.paint(vp, true, app.h, app.edit.focused);
-    let mut page = Session::load(app.history.current(), app.trusted)?;
+    let ticket = conn.paint(vp, true);
+    page.zoom = app.zoom;
+    app.status = "Applying styles and laying out page".into();
+    present_x11_chrome(app, conn, window, page.final_url.as_str())?;
     page.defer_fixed_images = app.defer_fixed_images;
     if !had_document {
         present_startup(conn, window, vp, "Applying styles and laying out the page")?;
@@ -136,11 +132,13 @@ fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
     page.resources.css_replay.clear();
     view.needs_repaint = view.needs_repaint || !ticket.complete(&view.rgb)?;
 
-    app.status = format!("Weststar | y={} / {}", view.scroll, view.doc_height);
     let done = !view.needs_repaint;
     app.view = Some(view);
     app.session = Some(page);
     app.loading = !done;
+    app.status = app.page_status();
+    conn.set_scrollbars(app)?;
+    draw_x11_chrome(app, conn, window)?;
     if done {
         if let Some(anchor) = fragment(app.history.current().as_str()) {
             if let Ok(y) = app.session.as_ref().unwrap().fragment_scroll(anchor) {
@@ -168,7 +166,7 @@ fn redraw_x11_image(app: &mut App, conn: &X11Ui, window: WindowId, damage: i32) 
         eprintln!("M30 IMAGE_LAYOUT");
         return Ok(());
     }
-    let ticket = conn.paint(vp, false, app.h, app.edit.focused);
+    let ticket = conn.paint(vp, false);
     ticket.position(view.scroll, view.doc_height - view.h,
                     unsafe { m29_can_preview(page.doc) } != 0)?;
     let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
@@ -198,8 +196,14 @@ fn redraw_x11_image(app: &mut App, conn: &X11Ui, window: WindowId, damage: i32) 
 fn repaint_x11(app: &mut App, conn: &X11Ui, window: WindowId, scroll: u32, reset: bool) -> R<()> {
     let vp = app.viewport();
     let Some(page) = &mut app.session else { return Ok(()); };
+    page.zoom = app.zoom;
+    page.scroll_x = app.scroll_x;
+    if reset && (page.dims != (vp.w, vp.h) || page.opened_zoom != page.zoom) {
+        conn.shared.resource_status(format!("Laying out page | Zoom {}%", app.zoom));
+        conn.shared.input.lock().unwrap().bars = Scrollbars::default();
+    }
     let start = Instant::now();
-    let ticket = conn.paint(vp, reset, app.h, app.edit.focused);
+    let ticket = conn.paint(vp, reset);
     let mut sink = |rgb: &[u8], width: u32, top: u32, rows: u32|
         ticket.upload(rgb, width, top, rows);
     let result = page.render_with(vp.w, vp.h, scroll, None, app.view.take(),
@@ -209,16 +213,18 @@ fn repaint_x11(app: &mut App, conn: &X11Ui, window: WindowId, scroll: u32, reset
         Err(error) => {
             app.status = error;
             app.loading = false;
-            return app.present(conn, window);
+            return draw_x11_chrome(app, conn, window);
         }
     };
     view.needs_repaint = view.needs_repaint || !ticket.complete(&view.rgb)?;
-    let (done, y, height) = (!view.needs_repaint, view.scroll, view.doc_height);
+    let (done, y) = (!view.needs_repaint, view.scroll);
+    app.scroll_x = view.scroll_x;
     app.view = Some(view);
+    app.loading = !done;
+    app.status = app.page_status();
+    conn.set_scrollbars(app)?;
+    draw_x11_chrome(app, conn, window)?;
     if done {
-        app.loading = false;
-        app.status = format!("Weststar | y={y} / {height}");
-        draw_x11_chrome(app, conn, window)?;
         if std::env::var_os("M15_PROFILE").is_some() {
             eprintln!("M28 SCROLL_PRESENT y={y} us={}", start.elapsed().as_micros());
         }

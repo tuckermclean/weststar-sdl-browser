@@ -129,6 +129,12 @@ jobs:
           ' _ "$(id -un)" experiments/i486/rust-renderer/m28/test-startup.py \
             out/m28/stele-bitmap "$OUTPUT/results/incremental-startup" \
             | tee "$OUTPUT/results/incremental-startup.log"
+          sudo unshare --net -- bash -c '
+            ip link set lo up
+            exec runuser -u "$1" -- xvfb-run -a -s "-screen 0 1280x900x24 -noreset" python3 "$2" "${@:3}"
+          ' _ "$(id -un)" experiments/i486/rust-renderer/m28/test-browser-controls.py \
+            out/m28/stele-bitmap "$OUTPUT/results/browser-controls" \
+            | tee "$OUTPUT/results/browser-controls.log"
           xvfb-run -a -s "-screen 0 800x480x16 -noreset" \
             python3 experiments/i486/rust-renderer/m28/test-scroll.py out/m28/stele-bitmap \
             out/m24/corpus/wikipedia-486/index.html "$OUTPUT/results/incremental-scroll" \

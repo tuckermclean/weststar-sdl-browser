@@ -69,3 +69,32 @@ same optical-disc replay uses the existing `period/warm.sh` runner.
 `test-startup.py` holds the main document response to check for visible
 startup feedback. It then opens a fixture through a file URL and checks
 that the visible images paint while the offscreen image stays deferred.
+
+## Browser controls
+
+The X11 thread renders chrome and handles address edits independently of
+document requests, layout and paint. Back, Forward, Reload and address
+submission are disabled from the moment a navigation is accepted until its
+document is ready or the request fails. The address bar stays editable.
+Use Ctrl+L to select the address, Alt+Left and Alt+Right for history, and F5
+to reload. The status bar shows the document, stylesheet, layout or image
+stage and displays the current zoom.
+
+Page scrollbars appear on axes with document overflow. Both thumbs can be
+dragged. The mouse wheel and scrollbar tracks work inside CSS overflow boxes.
+Shift+wheel scrolls horizontally. The viewport fits
+inside an allocation budget of 3840 × 2160 pixels and supports windows up
+to 4096 pixels tall. The scroll row cache stays within 300 KiB at all widths.
+
+Ctrl+Plus, Ctrl+Minus and Ctrl+wheel change page zoom from 50% to 200%.
+Ctrl+0 resets it. Zoom changes CSS layout and scales both the paint and the
+hit-test coordinates. The page retains entered form values during resize
+and zoom.
+
+Click a text or password field, or use Tab and Shift+Tab to move between
+fields. Click a submit button or press Enter to submit a plain form with
+GET or URL-encoded POST. Password fields use the renderer's masked input.
+The browser retains cookies in memory for the session. Use
+`--trusted-network` for HTTP and HTTPS pages, as with ordinary navigation.
+`test-browser-controls.py` runs a local CGI fixture under the same i486
+CPU target and checks chrome, resizing, scrollbars, page zoom and login.
