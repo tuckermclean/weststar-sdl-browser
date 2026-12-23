@@ -132,12 +132,15 @@ def main():
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    steps = [("Down", 60), ("Down", 120), ("Up", 60), ("Up", 0), ("Page_Down", 480), ("Down", 540)]
+    steps = [("Down", 60), ("Down", 120), ("Up", 60), ("Up", 0), ("Page_Down", 480), ("Down", 540), ("Up", 480), ("Down", 540)]
     url = args.wikipedia.as_uri()
     reference, full_shifts = capture_scroll(args.binary, url, args.output, "full", steps, True)
     candidate, shifts = capture_scroll(args.binary, url, args.output, "incremental", steps, False)
     assert not any(full_shifts), full_shifts
-    assert shifts == [True, True, True, True, False, True], shifts
+    assert shifts == [True, True, True, True, False, True, True, True], shifts
+    trace = (args.output / "incremental.log").read_text()
+    assert "M31 SCROLL_CACHE y=480 rows=60\n" in trace and "M14 SCROLL y=480 rows=0 " in trace, trace
+    assert "M31 SCROLL_CACHE y=540 rows=60\n" in trace and "M14 SCROLL y=540 rows=0 " in trace, trace
     for (_, y), before, after in zip(steps, reference, candidate):
         difference = ImageChops.difference(before, after).getbbox()
         assert difference is None, (y, difference)
@@ -167,7 +170,7 @@ main { margin-top:80px; height:200px; background:#2060a0 }
     assert fixed_shifts == [False], fixed_shifts
     assert frames[0].getpixel((90, 20))[0] > 160
     assert frames[0].getpixel((120, 95))[2] > 140
-    print("M28 PASS: scrolling pixel parity, fixed CSS fallback, and interruption of scroll, reload, resize and image damage")
+    print("M28 PASS: cached reverse scroll, pixel parity, fixed CSS fallback, and repaint interruption")
 
 
 if __name__ == "__main__":

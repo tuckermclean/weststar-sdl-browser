@@ -30,7 +30,17 @@ For scrolls where the renderer can reuse pixels, the X server shifts the
 overlap before the renderer paints the uncovered rows and CSS damage. Other
 scrolls paint fresh bands. Fixed-position content and pending image visibility
 still follow the painter's existing full-redraw rules. `test-scroll.py`
-checks the X11 pixels against a full repaint at the same positions.
+checks the X11 pixels against a full repaint at the same positions. A cache retains up to 64 valid rows just past each
+edge of the viewport. Reversing an ordinary scroll can show those rows
+before painting anything else. Pixel storage is capped at 300 KiB at
+800 pixels wide and allocated only when a view first scrolls. Changes to
+images or layout invalidate cached rows. Viewport-dependent CSS continues
+through the normal paint path.
+
+The X11 window is mapped with an opening message already in its backing
+pixmap. With a window manager, the browser takes its first layout size from
+the settled mapped window. Without a window manager, it uses the requested
+size immediately.
 
 An X11 input thread polls the connection while the browser thread paints.
 The input thread can shift already presented rows during a repaint. The

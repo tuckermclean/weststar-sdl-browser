@@ -28,8 +28,11 @@ fn present_x11_chrome(app: &App, conn: &X11Ui,
     Ok(())
 }
 
-fn present_startup(conn: &X11Ui,
-                   window: protolith::x11::WindowId, viewport: Rect, message: &str) -> R<()> {
+fn present_startup(conn: &X11Ui, window: WindowId, viewport: Rect, message: &str) -> R<()> {
+    conn.draw(|x| draw_startup_notice(x, window, viewport, message))
+}
+
+fn draw_startup_notice(conn: &mut Connection, window: WindowId, viewport: Rect, message: &str) -> R<()> {
     use stele::surface::{Color, Surface, TextRun};
     let (width, height) = (viewport.w.min(416), viewport.h.min(52));
     if width == 0 || height == 0 {
@@ -43,7 +46,7 @@ fn present_startup(conn: &X11Ui,
         color: Color::rgb(28, 56, 78), weight: stele::style::computed::FontWeight::Normal,
     });
     let frame = protolith::Frame::rgba8(surface.bytes(), width, height).map_err(err)?;
-    conn.draw(|x| x.present_at(window, &frame, viewport.x, viewport.y).map_err(err))
+    conn.present_at(window, &frame, viewport.x, viewport.y).map_err(err)
 }
 
 fn draw_x11_chrome(app: &App, conn: &X11Ui, window: WindowId) -> R<()> {
@@ -56,11 +59,11 @@ fn draw_x11_chrome(app: &App, conn: &X11Ui, window: WindowId) -> R<()> {
     present_x11_chrome(app, conn, window, url)
 }
 
-fn refresh(app: &mut App, conn: &X11Ui, window: WindowId) -> R<()> {
+fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()> {
     app.loading = true;
     app.status = "Loading via Stele...".into();
     let vp = app.viewport();
-    if app.view.is_none() {
+    if !greeted && app.view.is_none() {
         conn.draw(|x| x.fill_rect(window, protolith::Rect::from_size(app.w, app.h), 0xffffff).map_err(err))?;
         present_startup(conn, window, vp, "Opening document")?;
     }
@@ -157,7 +160,7 @@ fn redraw_x11_image(app: &mut App, conn: &X11Ui, window: WindowId, damage: i32) 
     if damage == IMAGE_RELAYOUT {
         let scroll = view.scroll;
         if unsafe { m30_relayout_images(page.doc) } == 0 {
-            return refresh(app, conn, window);
+            return refresh(app, conn, window, false);
         }
         view.pending_rows.fill(1);
         view.needs_repaint = true;

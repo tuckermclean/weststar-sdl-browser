@@ -68,12 +68,25 @@ struct X11Ui {
 }
 
 impl X11Ui {
-    fn open(w: u32, h: u32) -> R<Self> {
+    fn open(app: &App) -> R<(Self, (u32, u32))> {
         let mut conn = Connection::open().map_err(err)?;
+        let (w, h) = (app.w, app.h);
         let window = conn.create_window(WindowOptions::new(w, h)
-            .title("Stele / Weststar M13").class("stele-weststar", "SteleWeststar")).map_err(err)?;
+            .title("Stele / Weststar M13").class("stele-weststar", "SteleWeststar").visible(false))
+            .map_err(err)?;
+        greet_x11(&mut conn, window, w, h)?;
+        conn.show(window).map_err(err)?;
+        let mut input = X11Input::default();
+        let size = if conn.has_window_manager() {
+            initial_x11_size(&mut conn, window, (w, h), &mut input.events)?
+        } else {
+            (w, h)
+        };
+        if size != (w, h) {
+            greet_x11(&mut conn, window, size.0, size.1)?;
+        }
         let shared = Arc::new(X11Shared {
-            conn: Mutex::new(conn), input: Mutex::new(X11Input::default()),
+            conn: Mutex::new(conn), input: Mutex::new(input),
             ready: Condvar::new(), epoch: AtomicU32::new(0), window,
         });
         let input_shared = Arc::clone(&shared);
@@ -86,7 +99,7 @@ impl X11Ui {
                     input_shared.ready.notify_all();
                 }
             }).map_err(err)?;
-        Ok(Self { shared, reader: Some(reader), observed_epoch: Cell::new(0) })
+        Ok((Self { shared, reader: Some(reader), observed_epoch: Cell::new(0) }, size))
     }
 
     fn event(&self, timeout: Option<Duration>) -> R<Option<Event>> {
@@ -112,6 +125,40 @@ impl X11Ui {
         input.preview = None;
         if reset { input.shown = None; }
         X11Paint { ui: self, epoch: self.observed_epoch.get(), viewport, height, address_focused }
+    }
+}
+
+fn greet_x11(conn: &mut Connection, window: WindowId, width: u32, height: u32) -> R<()> {
+    conn.fill_rect(window, protolith::Rect::from_size(width, height), 0xffffff).map_err(err)?;
+    draw_startup_notice(conn, window, chrome::layout(width, height).viewport, "Opening document")
+}
+
+fn initial_x11_size(conn: &mut Connection, window: WindowId, requested: (u32, u32),
+                    events: &mut VecDeque<(Event, u32)>) -> R<(u32, u32)> {
+    let deadline = Instant::now() + Duration::from_millis(400);
+    let mut quiet_since = Instant::now();
+    let mut mapped = false;
+    loop {
+        while let Some(event) = conn.poll_event().map_err(err)? {
+            if matches!(event, Event::Resized { .. }) {
+                quiet_since = Instant::now();
+            } else {
+                events.push_back((event, 0));
+            }
+        }
+        if !mapped && conn.is_mapped(window).map_err(err)? {
+            mapped = true;
+            quiet_since = Instant::now();
+        }
+        if Instant::now() >= deadline || (mapped && quiet_since.elapsed() >= Duration::from_millis(24)) {
+            let (width, height) = conn.window_size(window).map_err(err)?;
+            return Ok(if (1..=800).contains(&width) && (64..=600).contains(&height) {
+                (width, height)
+            } else {
+                requested
+            });
+        }
+        std::thread::sleep(Duration::from_millis(8));
     }
 }
 

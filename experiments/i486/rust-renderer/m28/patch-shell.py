@@ -85,6 +85,12 @@ edit(connection, "    /// Fill a rectangle in the backing pixmap and live window
     }
 
     /// Fill a rectangle in the backing pixmap and live window.""")
+edit(connection, "    /// The keyboard map in use.", """    /// Whether the X server has mapped this window.
+    pub fn is_mapped(&self, window: WindowId) -> Result<bool> {
+        Ok(self.state(window)?.mapped)
+    }
+
+    /// The keyboard map in use.""")
 checksum = vendor / ".cargo-checksum.json"
 data = json.loads(checksum.read_text())
 for path in (connection, pixels):
@@ -201,8 +207,9 @@ edit(shell, "        conn.present(window,&frame).map_err(err)",
 edit(shell, """    use protolith::x11::{Connection,WindowOptions};
     let mut conn=Connection::open().map_err(err)?;
     let window=conn.create_window(WindowOptions::new(app.w,app.h).title("Stele / Weststar M13").class("stele-weststar","SteleWeststar")).map_err(err)?;""",
-     """    let conn = X11Ui::open(app.w, app.h)?;
-    let window = conn.shared.window;""")
+     """    let (conn, (w, h)) = X11Ui::open(&app)?;
+    let window = conn.shared.window;
+    (app.w, app.h) = (w, h);""")
 edit(shell, """    refresh(&mut app,&mut conn,window)?;
     loop {
         let damage = images.service(&mut app)?;
@@ -219,7 +226,7 @@ edit(shell, """    refresh(&mut app,&mut conn,window)?;
         };
         let mut batch=vec![first];
         while let Some(ev)=conn.poll_event().map_err(err)? {batch.push(ev);}""",
-     """    refresh(&mut app, &conn, window)?;
+     """    refresh(&mut app, &conn, window, true)?;
     loop {
         let first = match conn.event(Some(Duration::ZERO))? {
             Some(event) => event,
@@ -263,7 +270,7 @@ start = source.index("fn run_x11(")
 end = source.index("fn run()->R<()>", start)
 loop = source[start:end].replace("app.same_document()", "same_document_x11(&mut app, &conn, window)")
 loop = loop.replace("if reload{refresh(&mut app,&mut conn,window)?;}else{app.present(&mut conn,window)?;}",
-                    "if reload { refresh(&mut app, &conn, window)?; } else { draw_x11_chrome(&app, &conn, window)?; }")
+                    "if reload { refresh(&mut app, &conn, window, false)?; } else { draw_x11_chrome(&app, &conn, window)?; }")
 shell.write_text(source[:start] + loop + source[end:])
 
 edit(shell, "                // Only the X11 thread touches C state. A reply from a",

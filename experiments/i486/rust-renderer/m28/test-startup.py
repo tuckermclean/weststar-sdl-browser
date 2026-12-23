@@ -3,6 +3,7 @@
 import argparse
 from io import BytesIO
 from contextlib import contextmanager
+import ctypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -126,6 +127,91 @@ def verify_local_images(binary, output):
         assert not any("offscreen.png" in line for line in trace.splitlines() if "M13 IMAGE" in line), trace
 
 
+def verify_window_manager_size(binary, output):
+    """Hold the map request until a test window manager sets the actual size."""
+    from ctypes import c_int, c_long, c_ulong, c_uint, c_void_p
+
+    class MapRequest(ctypes.Structure):
+        _fields_ = [("kind", c_int), ("serial", c_ulong), ("send_event", c_int),
+                    ("display", c_void_p), ("parent", c_ulong), ("window", c_ulong)]
+
+    class XEvent(ctypes.Union):
+        _fields_ = [("request", MapRequest), ("pad", c_long * 24)]
+
+    library = ctypes.CDLL("libX11.so.6")
+
+    def xlib(name, result, *arguments):
+        function = getattr(library, name)
+        function.restype = result
+        function.argtypes = arguments
+        return function
+
+    xopen = xlib("XOpenDisplay", c_void_p, ctypes.c_char_p)
+    xclose = xlib("XCloseDisplay", c_int, c_void_p)
+    root = xlib("XDefaultRootWindow", c_ulong, c_void_p)
+    select = xlib("XSelectInput", c_int, c_void_p, c_ulong, c_long)
+    sync = xlib("XSync", c_int, c_void_p, c_int)
+    pending = xlib("XPending", c_int, c_void_p)
+    next_event = xlib("XNextEvent", c_int, c_void_p, ctypes.POINTER(XEvent))
+    resize = xlib("XResizeWindow", c_int, c_void_p, c_ulong, c_uint, c_uint)
+    show = xlib("XMapWindow", c_int, c_void_p, c_ulong)
+
+    requested = threading.Event()
+    release = threading.Event()
+    log = output / "managed.log"
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requested.set()
+            if release.wait(15):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(PAGE.encode())
+
+        def log_message(self, *_args):
+            pass
+
+    display = xopen(None)
+    assert display, "could not open the X11 test display"
+    try:
+        select(display, root(display), 1 << 20)  # SubstructureRedirectMask
+        sync(display, 0)
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_port}/index.html"
+                with open_browser(binary, url, log) as process:
+                    deadline = time.monotonic() + 8
+                    request = XEvent()
+                    while time.monotonic() < deadline and process.poll() is None:
+                        if pending(display):
+                            next_event(display, ctypes.byref(request))
+                            if request.request.kind == 20:  # MapRequest
+                                break
+                        time.sleep(0.01)
+                    assert request.request.kind == 20, log.read_text()
+                    assert not requested.wait(0.075), log.read_text()
+                    window = request.request.window
+                    resize(display, window, 680, 420)
+                    show(display, window)
+                    sync(display, 0)
+                    assert requested.wait(8), log.read_text()
+                    greeting = wait_for_pixels(process, log, [((14, 14), (232, 241, 248))])
+                    greeting.save(output / "managed-opening.png")
+                    release.set()
+                    wait_for_pixels(process, log, [((390, 14), PAGE_COLOR)])
+                    opens = [line for line in log.read_text().splitlines() if line.startswith("M13 OPEN ")]
+                    assert opens == ["M13 OPEN 680x374"], opens
+            finally:
+                release.set()
+                server.shutdown()
+                thread.join()
+    finally:
+        xclose(display)
+
+
 def verify_intrinsic_images(binary, output):
     log = output / "intrinsic.log"
     resources = {
@@ -221,7 +307,8 @@ def main():
     verify_opening_message(args.binary.resolve(), output)
     verify_local_images(args.binary.resolve(), output)
     verify_intrinsic_images(args.binary.resolve(), output)
-    print("M28 PASS: opening feedback, viewport-only file images, and progressive intrinsic images")
+    verify_window_manager_size(args.binary.resolve(), output)
+    print("M28 PASS: opening feedback, managed startup size, and progressive image loading")
 
 
 if __name__ == "__main__":
