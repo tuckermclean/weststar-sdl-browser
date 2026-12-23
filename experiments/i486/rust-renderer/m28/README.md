@@ -33,9 +33,11 @@ still follow the painter's existing full-redraw rules. `test-scroll.py`
 checks the X11 pixels against a full repaint at the same positions. A cache retains up to 64 valid rows just past each
 edge of the viewport. Reversing an ordinary scroll can show those rows
 before painting anything else. Pixel storage is capped at 300 KiB at
-800 pixels wide and allocated only when a view first scrolls. Changes to
-images or layout invalidate cached rows. Viewport-dependent CSS continues
-through the normal paint path.
+800 pixels wide and allocated only when a view first scrolls. An image
+arrival invalidates the recorded bands where the placeholder appeared.
+Untracked image effects and changes to layout invalidate the cache. CSS
+effect rows can be shown immediately from their original scroll position
+while the normal reference-band repaint completes.
 
 The X11 window is mapped with an opening message already in its backing
 pixmap. With a window manager, the browser takes its first layout size from

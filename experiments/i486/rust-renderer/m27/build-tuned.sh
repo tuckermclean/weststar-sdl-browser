@@ -32,7 +32,7 @@ if [[ $p == out/m28 ]]; then
     cp experiments/i486/rust-renderer/m25/images.inc "$p/images.inc"
     python3 "$incremental/patch-engine.py" "$p/engine.c" "$p/images.inc" "$p/paint-profile.c"
     python3 "$incremental/patch-progressive.py" "$p/engine.c" "$p/images.inc" "$p/layout-generated.c"
-    python3 "$incremental/patch-scroll-cache.py" "$p/engine.c"
+    python3 "$incremental/patch-scroll-cache.py" "$p/engine.c" "$p/images.inc"
 fi
 
 for source in engine css-generated layout-generated paint-profile; do

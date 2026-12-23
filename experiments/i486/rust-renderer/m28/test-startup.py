@@ -34,6 +34,7 @@ def open_browser(binary, url, log_path):
     for name in ("M18_DEFER_IMAGES", "M25_VISIBLE_IMAGES", "M25_EAGER_IMAGES",
                  "M27_DEFER_BACKGROUNDS", "M27_EAGER_BACKGROUNDS", "M28_LEGACY_PRESENT", "M30_EAGER_INTRINSIC"):
         env.pop(name, None)
+    env["M15_PROFILE"] = "1"
     with log_path.open("wb") as log:
         process = subprocess.Popen(
             ["qemu-i386", "-cpu", "486", str(binary), "--trusted-network", "--x11", url],
@@ -297,6 +298,106 @@ footer { height:35px; background:#000 }
             thread.join()
 
 
+def verify_cached_image_scroll(binary, output, opacity, invalidate=False):
+    """Reverse across a decoded image while another image is arriving."""
+    label = "invalidate" if invalidate else ("effects" if opacity else "plain")
+    log = output / f"cached-image-{label}.log"
+    later_requested = threading.Event()
+    release_later = threading.Event()
+    effect = "opacity:.7" if opacity else ""
+    body = f"""<!doctype html><style>
+body {{ margin:0; background:white }}
+img {{ width:160px; height:160px; display:block }}
+#photo {{ {effect} }}
+.spacer {{ height:170px }}
+.tail {{ height:800px }}
+</style><img id="photo" src="first.png" alt="First"><div class="spacer"></div>
+<img src="later.png" alt="Later"><div class="tail"></div>"""
+    colors = {"first.png": (180, 30, 45), "later.png": (30, 65, 205)}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            name = self.path.removeprefix("/")
+            if name == "index.html":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(body.encode())
+            elif name in colors:
+                if name == "later.png":
+                    later_requested.set()
+                    if not release_later.wait(20):
+                        self.send_error(504)
+                        return
+                image = BytesIO()
+                Image.new("RGB", (160, 160), colors[name]).save(image, "PNG")
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.end_headers()
+                self.wfile.write(image.getvalue())
+            else:
+                self.send_error(404)
+
+        def log_message(self, *_args):
+            pass
+
+    def wait_trace(process, test):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and process.poll() is None:
+            if test(log.read_text()):
+                return
+            time.sleep(.02)
+        raise AssertionError(log.read_text())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/index.html"
+            with open_browser(binary, url, log) as process:
+                assert later_requested.wait(8), log.read_text()
+                wait_trace(process, lambda trace: "M28 IMAGE_DAMAGE rows=" in trace)
+                before = ImageGrab.grab().crop((0, VIEWPORT_Y, 800, VIEWPORT_Y + 60))
+                window = subprocess.check_output(
+                    ["xdotool", "search", "--name", "Stele / Weststar M13"], text=True
+                ).strip()
+                subprocess.run(["xdotool", "windowfocus", window], check=True)
+
+                def scroll(key, y):
+                    start = log.stat().st_size
+                    subprocess.run(["xdotool", "key", key], check=True)
+                    wait_trace(process, lambda trace: f"M28 SCROLL_PRESENT y={y} " in trace[start:])
+                    return log.read_text()[start:]
+
+                if invalidate:
+                    # Cache rows containing the placeholder itself, then let
+                    # the image change those rows while they are offscreen.
+                    for y in range(60, 421, 60):
+                        scroll("Down", y)
+                    release_later.set()
+                    wait_for_pixels(process, log, [((80, 30), colors["later.png"])])
+                    trace = scroll("Up", 360)
+                    assert "M31 SCROLL_CACHE y=360 " not in trace, trace
+                    wait_for_pixels(process, log, [((80, 30), colors["later.png"])])
+                    return
+
+                scroll("Down", 60)
+                pending_return = scroll("Up", 0)
+                scroll("Down", 60)
+                release_later.set()
+                wait_for_pixels(process, log, [((80, 300), colors["later.png"])])
+                completed_return = scroll("Up", 0)
+                for trace in (pending_return, completed_return):
+                    expected = "M31 SCROLL_CACHE y=0 rows=60"
+                    assert expected in trace, trace
+                after = ImageGrab.grab().crop((0, VIEWPORT_Y, 800, VIEWPORT_Y + 60))
+                assert ImageChops.difference(before, after).getbbox() is None
+        finally:
+            release_later.set()
+            server.shutdown()
+            thread.join()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -308,6 +409,9 @@ def main():
     verify_local_images(args.binary.resolve(), output)
     verify_intrinsic_images(args.binary.resolve(), output)
     verify_window_manager_size(args.binary.resolve(), output)
+    verify_cached_image_scroll(args.binary.resolve(), output, False)
+    verify_cached_image_scroll(args.binary.resolve(), output, True)
+    verify_cached_image_scroll(args.binary.resolve(), output, False, invalidate=True)
     print("M28 PASS: opening feedback, managed startup size, and progressive image loading")
 
 

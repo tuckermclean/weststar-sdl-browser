@@ -97,7 +97,13 @@ def capture_scroll(binary, url, output, name, steps, full_redraw, interrupt=None
                 wait_for(process, log, lambda: f"M28 SCROLL_PRESENT y={final} " in log.read_text()[start:])
                 burst = log.read_text()[start:]
                 cancelled = f"M29 {cancelled_kind}_INTERRUPTED y={interrupted}\n"
-                assert cancelled in burst, burst
+                if interrupt == "image":
+                    # The key may land between decoding and repainting. In
+                    # that case the scroll itself draws the new image.
+                    before_scroll = burst.split(f"M29 PAINT_BEGIN y={final} ", 1)[0]
+                    assert cancelled in burst or "M28 IMAGE_DAMAGE " not in before_scroll, burst
+                else:
+                    assert cancelled in burst, burst
                 if interrupt == "scroll":
                     assert "M28 SCROLL_PRESENT y=60 " not in burst, burst
                 if interrupt in ("scroll", "after_band"):
