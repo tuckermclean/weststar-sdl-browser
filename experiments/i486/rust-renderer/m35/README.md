@@ -4,14 +4,12 @@ V25 uses a smaller virtual viewport and a paint-wide transform when zoomed.
 That transform disables the proportional bitmap text blitter and the text
 line culling that uses its translation-only clip. The reading build
 keeps layout, paint, hit testing, and scroll positions in the same device
-coordinates. Its text scale changes the initial font size and explicitly
-specified pixel font sizes and pixel line heights at cascade time.
-Inherited values are computed once. Font-relative sizes follow reflow.
-Fixed-width boxes retain their CSS widths. Images are a reading-mode
-exception. Intrinsic image sizes, fixed CSS image dimensions and HTML
-width and height attributes scale with the text. The CSS cascade scales
-the pixel part of image dimensions before resolving font-relative or
-percentage units. Relative units then resolve normally.
+coordinates. Reading zoom changes the initial font size and scales
+absolute CSS lengths for text and box geometry at cascade time. Inherited
+values are computed once. Font-relative sizes follow reflow. Intrinsic
+images, background tiles and HTML width and height attributes follow the
+same zoom. Percentage and viewport terms use their usual reference boxes.
+See [the geometry follow-up](../m38/README.md) for fixture measurements.
 
 Size breakpoints use reading coordinates. At 125%, a viewport or
 container that is 800 device pixels wide compares as 640 CSS pixels
@@ -22,7 +20,8 @@ continue to use the actual viewport. Media-conditioned stylesheets and
 responsive image sources are reevaluated when the zoom changes,
 including when the browser still has pending images.
 
-Zoom remembers a text byte on a line near the top of the viewport and
+Zoom keeps a selected fragment aligned while the viewport is at that
+fragment. Elsewhere it remembers a text byte near the top of the viewport and
 restores that line at the same screen offset after reflow. When an image
 is the anchor it saves the proportional position within that image.
 Fixed and sticky boxes and independently scrolling panels are excluded

@@ -61,7 +61,7 @@ def close_color(x, y, color):
     return max(abs(a - b) for a, b in zip(pixel, color)) < 4
 
 
-def main(binary, output, reading=False):
+def main(binary, output):
     output.mkdir(parents=True, exist_ok=True)
     log = output / "browser.log"
     requested = threading.Event()
@@ -142,7 +142,7 @@ def main(binary, output, reading=False):
                     xdo(*args)
                     wait(process, log, lambda: "M28 SCROLL_PRESENT" in log.read_text()[start:])
                     assert "geometry=1120x714" in log.read_text()[start:]
-                    scaled_geometry = args[-1] == "ctrl+plus" and not reading
+                    scaled_geometry = args[-1] == "ctrl+plus"
                     color = (141, 23, 49) if scaled_geometry else (25, 68, 101)
                     assert close_color(230, 80, color)
 
@@ -193,6 +193,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=lambda path: Path(path).resolve())
     parser.add_argument("output", type=Path)
-    parser.add_argument("--reading", action="store_true", help="expect font-led zoom")
     args = parser.parse_args()
-    main(args.binary, args.output, args.reading)
+    main(args.binary, args.output)

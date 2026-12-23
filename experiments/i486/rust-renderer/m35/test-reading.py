@@ -15,30 +15,36 @@ controls = run_path(str(M28 / 'test-browser-controls.py'))
 wait, xdo = controls['wait'], controls['xdo']
 
 
-def verify_bars(frame, widths):
+def verify_bars(frame, widths, zoom=100):
     green = (51, 119, 85)
-    for y, width in zip((33, 53, 73, 93, 113), widths):
+    for top, width in zip(range(0, 100, 20), widths):
+        y = 28 + int((top + 5) * zoom / 100)
         assert frame.getpixel((width - 1, y)) == green, (y, width)
         assert frame.getpixel((width, y)) != green, (y, width)
 
 
 def verify_images(frame, zoom):
-    widths = (96, 4, 24, 32, 24, 32, 50, 24) if zoom == 100 else (120, 5, 30, 40, 30, 40, 50, 30)
+    factor = zoom / 100
     colors = {(255, 0, 0), (0, 0, 255)}
-    for left, width in zip((0, 132, 154, 196, 248, 290, 348, 415), widths):
-        assert frame.getpixel((left + width - 1, 128)) in colors, (left, width)
-        assert frame.getpixel((left + width, 128)) == frame.getpixel((500, 128)), (left, width)
-    for y in range(131, 154):
-        assert set(frame.crop((1, y, widths[0] - 1, y + 1)).getdata()) == colors
+    positions = (0, 132, 154, 196, 248, 290, 348, 415)
+    widths = (96, 4, 24, 32, 24, 32, 50, 24)
+    y = 28 + int(101 * factor)
+    for x, width in zip(positions, widths):
+        right = (x + width) * factor
+        assert frame.getpixel((round(right) - 2, y)) in colors, (zoom, x, width)
+        assert frame.getpixel((round(right) + 1, y)) == frame.getpixel((700, y))
+    for y in range(28 + int(103 * factor), 28 + int(126 * factor)):
+        assert set(frame.crop((1, y, int(96 * factor) - 1, y + 1)).getdata()) == colors
 
 
-def verify_text(frame):
-    for color, y0, y1 in [((40, 53, 130), 168, 218), ((100, 48, 114), 218, 270)]:
-        glyphs = frame.crop((0, y0, 320, y1))
+def verify_text(frame, zoom=100):
+    for color, top, bottom in [((40, 53, 130), 140, 190), ((100, 48, 114), 190, 242)]:
+        y0, y1 = (28 + int(y * zoom / 100) for y in (top, bottom))
+        glyphs = frame.crop((0, y0, 440, y1))
         assert any(pixel == color for pixel in glyphs.getdata())
         assert any(sum(glyphs.getpixel((x, y)) == color for x in range(glyphs.width)) > 80
                    for y in range(glyphs.height)), 'missing decoration span'
-        assert set(glyphs.getdata()) <= {frame.getpixel((500, y0)), color}, 'text contains smoothed edges'
+        assert set(glyphs.getdata()) <= {frame.getpixel((700, y0)), color}, 'text contains smoothed edges'
 
 
 def reading(binary, output):
@@ -66,11 +72,10 @@ def reading(binary, output):
 
             after = change('ctrl+plus')
             after.save(output / 'reading-125.png')
-            # The browser keeps the CSS viewport, scales image pixel
-            # dimensions, and resolves relative units without a second scale.
-            verify_bars(after, (200, 175, 100, 200, 200))
+            # Fixed and font-relative lengths enter device coordinates once.
+            verify_bars(after, (200, 175, 125, 200, 200), 125)
             verify_images(after, 125)
-            verify_text(after)
+            verify_text(after, 125)
             reset = change('ctrl+0')
             assert ImageChops.difference(before.crop((0, 28, 780, 465)),
                                          reset.crop((0, 28, 780, 465))).getbbox() is None
@@ -82,9 +87,9 @@ def reading(binary, output):
 
 def anchor(binary, output):
     fixture = output / 'anchor.html'
-    prose = '<br>'.join(f'Line {i} of the paragraph' for i in range(110))
+    prose = '\n'.join(f'Line {i} of the paragraph' for i in range(110))
     fixture.write_text('''<!doctype html><style>
-        body { margin:0 } p { margin:0; width:420px; line-height:20px }
+        body { margin:0 } p { margin:0; width:420px; line-height:20px; white-space:pre }
         #lead { height:320px }
         #mark { height:80px; background:#337755 }
         #stripe { position:fixed; top:0; left:0; width:100%; height:20px;
@@ -112,9 +117,8 @@ def anchor(binary, output):
             before = change('Page_Down')
             assert 700 <= before <= 1000, before
             after = change('ctrl+plus')
-            # The ordinary prelude is 400px in both layouts. Preserve the
-            # same line in the paragraph once its 20px line height grows.
-            expected = 400 + round((before - 400) * 1.25)
+            # The prelude and the 20px line height both scale with the text.
+            expected = round(before * 1.25)
             assert abs(after - expected) <= 12, (before, after, expected)
             reset = change('ctrl+0')
             assert abs(reset - before) <= 5, (before, reset)
@@ -149,12 +153,15 @@ def breakpoints(binary, output):
                 frame.save(output / f'breakpoints-{zoom}.png')
                 for left, count, matches in [(0, 11, viewport), (400, 6, container)]:
                     for row in range(count):
-                        value = frame.getpixel((left + 5, 32 + row * 12))
+                        y = 28 + int((row * 12 + 4) * zoom / 100)
+                        value = frame.getpixel((left + 5, y))
                         assert value == (matched if row in matches else normal), (zoom, left, row, value)
-                vw_row = frame.getpixel((5, 32 + 5 * 12))
-                assert frame.getpixel((159, 32 + 5 * 12)) == vw_row
-                assert frame.getpixel((160, 32 + 5 * 12)) != vw_row
-                assert frame.getpixel((12, 240)) == ((0, 0, 255) if zoom == 100 else (255, 0, 0))
+                y = 28 + int(64 * zoom / 100)
+                vw_row = frame.getpixel((5, y))
+                assert frame.getpixel((159, y)) == vw_row
+                assert frame.getpixel((160, y)) != vw_row
+                y = 28 + int(212 * zoom / 100)
+                assert frame.getpixel((12, y)) == ((0, 0, 255) if zoom == 100 else (255, 0, 0))
 
             def change(key, zoom):
                 start = log.stat().st_size

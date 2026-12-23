@@ -12,6 +12,15 @@ def edit(path, old, new):
     path.write_text(source.replace(old, new))
 
 
+edit(text, '    *p=(NsPangoRectangle){align_x(l,v)+x,v->top,w,v->asc+v->desc};',
+     '''    *p=(NsPangoRectangle){align_x(l,v)+x,v->top,w,v->asc+v->desc};
+    if (index >= v->pub.start_index && index < end) {
+        Run run = run_at(l, index);
+        if (run.shape) {
+            p->y += v->asc + run.rect.y;
+            p->height = run.rect.height;
+        }
+    }''')
 edit(text, 'if(r->font.family==FAMILY_MONO || r->under || r->over || r->strike)return 0;',
      'if(r->font.family==FAMILY_MONO)return 0;')
 marker = 'static void line_path(gfx_t *g,Line *v,double x,double y,int fill,int optimize,M17Stats *stats){'

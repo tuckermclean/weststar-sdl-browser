@@ -72,39 +72,45 @@ edit(css, 'static __thread double g_calc_rem_px;', '''static __thread double g_c
 static double reading_scale = 1.0;
 static gboolean reading_container_query;''')
 
-edit(css, 'static double\nresolve_font_size_px', '''static ns_css_value *ns_css_value_cow(ns_style *, int);
-
-void m35_set_reading_scale(int percent)
+edit(css, 'static double\nresolve_font_size_px',
+     Path(__file__).with_name('reading-lengths.inc').read_text() +
+     '\nstatic double\nresolve_font_size_px')
+edit(css, '''ns_css_value_cow(ns_style *out, int prop)
 {
-    reading_scale = percent / 100.0;
+    m03_values_detach(out);
+    ns_css_value *v = ns_style_get(out, prop);''',
+     '''reading_cow_value(ns_css_value **slot)
+{
+    ns_css_value *v = *slot;''')
+edit(css, '''    switch(v->kind){
+    case NS_CSS_V_CALC: copy->u.calc=''',
+     '''    switch(v->kind){
+    case NS_CSS_V_KEYWORD: copy->u.keyword = g_strdup(v->u.keyword); break;
+    case NS_CSS_V_URL: copy->u.url = g_strdup(v->u.url); break;
+    case NS_CSS_V_CALC: copy->u.calc=''')
+edit(css, '''    (*m09_style_write_slot(out, prop)) = copy;
+    return copy;
 }
 
-double m35_reading_scale(void)
-{
-    return reading_scale;
+#define NS_CSS_CALC_LIMIT''', '''    *slot = copy;
+    return copy;
 }
 
-/* Scale only declarations before the cascade copies computed inherited
- * values. Relative lengths will already derive from the enlarged font. */
-static void
-reading_scale_declaration(ns_style *style, ns_css_prop property)
+static ns_css_value *
+ns_css_value_cow(ns_style *out, int prop)
 {
-    const ns_css_value *value = ns_style_get(style, property);
-    if (reading_scale == 1 || !value) return;
-    if (value->kind == NS_CSS_V_LENGTH &&
-        (value->u.length.unit == NS_CSS_UNIT_PX ||
-         (property == NS_CSS_FONT_SIZE && value->u.length.unit == NS_CSS_UNIT_NUMBER))) {
-        ns_css_value_cow(style, property)->u.length.v *= reading_scale;
-    } else if (value->kind == NS_CSS_V_CALC) {
-        ns_css_value *copy = ns_css_value_cow(style, property);
-        copy->u.calc[0].px *= reading_scale;
-        for (int i = 0; i < copy->u.calc[0].n_args && i < 4; ++i)
-            copy->u.calc[0].args[i].px *= reading_scale;
-    }
+    return reading_cow_value(m09_style_write_slot(out, prop));
 }
 
-static double
-resolve_font_size_px''')
+#define NS_CSS_CALC_LIMIT''')
+# Container terms in calc are folded to px while parsing pending declarations.
+# Keep them in CSS coordinates until the winning declaration is scaled.
+edit(css, '        out->px = container_unit_resolve(v, u);',
+     '        out->px = container_unit_resolve(v, u) /\n'
+     '                  (reading_container_query ? 1.0 : reading_scale);')
+edit(css, '                out->px = container_unit_resolve(num, v->u.length.unit);',
+     '                out->px = container_unit_resolve(num, v->u.length.unit) /\n'
+     '                          (reading_container_query ? 1.0 : reading_scale);')
 edit(css, 'double parent_px = 16;', 'double parent_px = 16 * reading_scale;', count=2)
 edit(css, 'double font_rem_px = root_px > 0 ? root_px : 16.0;',
      'double font_rem_px = root_px > 0 ? root_px : 16.0 * reading_scale;')
@@ -112,11 +118,12 @@ edit(css, 'parent_style ? my_font_px : 16.0);',
      'parent_style ? my_font_px : 16.0 * reading_scale);')
 edit(css, 'double root_font_px = *root_px > 0 ? *root_px : 16.0;',
      'double root_font_px = *root_px > 0 ? *root_px : 16.0 * reading_scale;')
-edit(css, '    gboolean explicit_initial[NS_CSS_PROP_COUNT] = {0};', '''    reading_scale_declaration(out, NS_CSS_FONT_SIZE);
-    reading_scale_declaration(out, NS_CSS_LINE_HEIGHT);
+edit(css, '    gboolean explicit_initial[NS_CSS_PROP_COUNT] = {0};', '''    if (reading_scale != 1) {
+        for (int prop = 0; prop < NS_CSS_PROP_COUNT; prop++)
+            reading_scale_declaration(out, prop);
+    }
     gboolean explicit_initial[NS_CSS_PROP_COUNT] = {0};''')
-edit(css, '            explicit_initial[i] = TRUE;', '''            if (i == NS_CSS_FONT_SIZE || i == NS_CSS_LINE_HEIGHT)
-                reading_scale_declaration(out, i);
+edit(css, '            explicit_initial[i] = TRUE;', '''            reading_scale_declaration(out, i);
             explicit_initial[i] = TRUE;''')
 edit(layout, '    gboolean ratio_only = box->media && box->media->intrinsic_ratio_only;', '''    /* Intrinsic image sizes follow the reading scale. When the author
      * sizes either axis, use that size and the original aspect ratio. */
@@ -129,36 +136,6 @@ edit(layout, '    gboolean ratio_only = box->media && box->media->intrinsic_rati
     }
     gboolean ratio_only = box->media && box->media->intrinsic_ratio_only;''')
 
-# Scale winning fixed image lengths while their units are still known.
-# HTML width/height for img already enter the cascade as presentational
-# hints. Include the image bit in style sharing so an equally styled
-# ordinary block never inherits the reader-specific sizing.
-edit(css, '''cascade_for(GArray *matches, ns_style *out, const ns_style *parent_style,
-            const ns_style *layout_parent, gboolean is_root, double root_px)''',
-     '''cascade_for(GArray *matches, ns_style *out, const ns_style *parent_style,
-            const ns_style *layout_parent, gboolean is_root, double root_px,
-            gboolean reading_image)''')
-edit(css, '    reading_scale_declaration(out, NS_CSS_LINE_HEIGHT);', '''    reading_scale_declaration(out, NS_CSS_LINE_HEIGHT);
-    if (reading_image) {
-        static const ns_css_prop dimensions[] = {
-            NS_CSS_WIDTH, NS_CSS_HEIGHT, NS_CSS_MIN_WIDTH, NS_CSS_MIN_HEIGHT,
-            NS_CSS_MAX_WIDTH, NS_CSS_MAX_HEIGHT,
-        };
-        for (guint i = 0; i < G_N_ELEMENTS(dimensions); ++i)
-            reading_scale_declaration(out, dimensions[i]);
-    }''')
-edit(css, '        share_key_t probe;', '''        const guint8 reading_image = reading_scale != 1 &&
-            (ns_node_is_tag(node, NS_TAG_IMG) || ns_node_is_tag(node, NS_TAG_SVG));
-        share_key_t probe;''')
-edit(css, '''                            var_matches, pending_matches, pe_g, n_pe);
-            probe.data = g_share_scratch->data;''', '''                            var_matches, pending_matches, pe_g, n_pe);
-            g_byte_array_append(g_share_scratch, &reading_image, sizeof reading_image);
-            probe.data = g_share_scratch->data;''')
-edit(css, 'node->parent->kind == NS_NODE_DOCUMENT, *root_px);',
-     'node->parent->kind == NS_NODE_DOCUMENT, *root_px, reading_image);')
-edit(css, '''                                ? s : NULL,
-                            FALSE, *root_px);''', '''                                ? s : NULL,
-                            FALSE, *root_px, FALSE);''')
 edit(layout, '''        double w = css_w > 0 ? css_w : (size.has_width  ? size.width  : 0);
         double h = css_h > 0 ? css_h : (size.has_height ? size.height : 0);''',
      '''        extern double m35_reading_scale(void);

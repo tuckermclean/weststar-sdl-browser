@@ -105,7 +105,7 @@ def generate_breakpoints(directory):
     @import url("import.css") (max-height:350px);
     body { margin:0 }
     #viewport, #card, picture { position:absolute; top:0; left:0 }
-    #card { left:400px; width:400px; height:150px; container:card / size }
+    #card { left:50vw; width:50vw; height:34.56vh; container:card / size }
     picture { top:205px }
     .query-probe {
         height:12px; width:100px; background:#94394b;
