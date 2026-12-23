@@ -103,15 +103,24 @@ jobs:
             ip link set lo up
             exec runuser -u "$1" -- python3 "$2" "$3/stele-bitmap" "$3/results/webp"
           ' _ "$(id -un)" experiments/i486/rust-renderer/m27/test-webp.py "$OUTPUT" | tee "$OUTPUT/results/webp.log"
-      - name: Build and verify incremental X11 presentation
+      - name: Build and stage the tuned i486 executable
         if: inputs.visible_images
         run: |
           set -o pipefail
           docker run --rm -v "$PWD:/work" -w /work "$BUILDER" \
             bash experiments/i486/rust-renderer/m27/build-tuned.sh --incremental \
             2>&1 | tee "$OUTPUT/results/incremental-build.log"
+          cp out/m28/stele-bitmap "$OUTPUT/results/stele-bitmap-incremental"
+          (
+            cd "$OUTPUT/results"
+            sha256sum stele-bitmap-incremental > stele-bitmap-incremental.sha256
+          )
+      - name: Verify incremental X11 presentation
+        if: inputs.visible_images
+        run: |
+          set -o pipefail
           for mode in images backgrounds effect-fallback; do
-            options=(--damage)
+            options=(--damage --viewport-scrollbar)
             case "$mode" in
               backgrounds) options+=(--backgrounds) ;;
               effect-fallback) options+=(--backgrounds --effect-fallback) ;;
@@ -139,7 +148,6 @@ jobs:
             python3 experiments/i486/rust-renderer/m28/test-scroll.py out/m28/stele-bitmap \
             out/m24/corpus/wikipedia-486/index.html "$OUTPUT/results/incremental-scroll" \
             | tee "$OUTPUT/results/incremental-scroll.log"
-          cp out/m28/stele-bitmap "$OUTPUT/results/stele-bitmap-incremental"
       - name: Measure live public page geometry
         if: ${{ !inputs.visible_images }}
         run: |

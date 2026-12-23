@@ -41,6 +41,8 @@ def main():
     parser.add_argument("--backgrounds", action="store_true")
     parser.add_argument("--damage", action="store_true")
     parser.add_argument("--effect-fallback", action="store_true")
+    parser.add_argument("--viewport-scrollbar", action="store_true",
+                        help="exclude the live vertical scrollbar from the headless pixel comparison")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     site = args.output / "site"
@@ -88,6 +90,9 @@ def main():
         deferred["M27_DEFER_BACKGROUNDS"] = "1"
     log_path = args.output / "x11.log"
     viewport = (0, 28, 800, 462)
+    # This fixture only overflows vertically. The incremental browser overlays
+    # its 11-pixel scrollbar on the right, which is absent from --capture.
+    comparison = (0, 28, 789, 462) if args.viewport_scrollbar else viewport
     with http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(Handler, directory=site)
     ) as server, log_path.open("wb") as log:
@@ -162,11 +167,11 @@ def main():
             subprocess.run([*launch, "--capture", url, str(eager_path), "840"],
                            env=plain, check=True, timeout=30)
             with Image.open(eager_path) as eager:
-                reference = eager.convert("RGB").crop(viewport)
+                reference = eager.convert("RGB").crop(comparison)
 
                 def settled_frame():
                     frame = ImageGrab.grab()
-                    difference = ImageChops.difference(frame.crop(viewport), reference)
+                    difference = ImageChops.difference(frame.crop(comparison), reference)
                     return frame if difference.getbbox() is None else None
 
                 final = wait_for(settled_frame, "repainted viewport differs from eager reference")
