@@ -7,13 +7,19 @@ keeps layout, paint, hit testing, and scroll positions in the same device
 coordinates. Its text scale changes the initial font size and explicitly
 specified pixel font sizes and pixel line heights at cascade time.
 Inherited values are computed once. Font-relative sizes follow reflow.
-Box widths in CSS pixels remain CSS pixels. Unspecified raster image
-dimensions can follow the reading scale, with CSS and HTML sizing taking
-precedence.
+Fixed-width boxes retain their CSS widths. Images are a reading-mode
+exception. Intrinsic image sizes, fixed CSS image dimensions and HTML
+width and height attributes scale with the text. The CSS cascade scales
+the pixel part of image dimensions before resolving font-relative or
+percentage units. Relative units then resolve normally.
 
-After zoom, resize tries to keep a DOM element near the top of the old
-viewport at the same screen position. It keeps the old pixel offset when
-there is no suitable visible element. The Back cache still requires
+Zoom remembers a text byte on a line near the top of the viewport and
+restores that line at the same screen offset after reflow. When an image
+is the anchor it saves the proportional position within that image.
+Fixed and sticky boxes and independently scrolling panels are excluded
+from anchor selection. If a matching line or image cannot be identified
+unambiguously, the old pixel position is clamped to the new page bounds.
+The Back cache still requires
 matching zoom for an immediate screen preview. The saved resource set
 works across zoom changes.
 
@@ -79,6 +85,8 @@ browser's render timer can be distinguished from visible output.
 
 ## Measured against V25
 
+These historical timing samples describe V25 and the original reading
+build at `8d6ed16`, before fixed-image scaling and line anchoring.
 One trial per build on the same 86Box 7.0 Shuttle HOT-433A at 66 MHz, with
 64 MiB, S3 Trio64V2/DX, the same disc and Xfbdev at 800×600 RGB565. Each
 browser decoded the images before the timed Wikipedia zoom. SVG was
@@ -125,3 +133,19 @@ byte for byte.
   `d4edc99c3e5214a19629103cf14501881ec9c40c23b8597cf190f5035cef6417`.
 - Reading executable SHA-256
   `c82f06b0401ddaa01e3d17790acb045943784f4d18cc7e80ea46e06687cc5310`.
+
+## Follow-up verification
+
+The original reading build reproduced both problems under QEMU's i486
+instruction model. A CSS image stayed 96 px wide at 125%, and zooming
+partway through a paragraph kept the old 800 px scroll offset even
+though the text reflowed. With the revised build the image is 120 px
+wide, the same line stays near the top of the viewport at a 906 px
+scroll offset, and resetting zoom returns to 800 px. The fixture also
+checks HTML dimensions, an inline SVG, mixed `calc()` sizes, percentage
+and font-relative widths, fixed maximum width, and a fixed page header.
+
+The frozen Wikipedia page also kept its table of contents in view
+through 100%, 125%, 150%, and back to 100%. The scrollbar offset
+returned to the original 960 px. Scroll repaint, browser controls,
+and offline Back and Forward under memory pressure passed.

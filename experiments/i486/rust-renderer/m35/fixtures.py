@@ -33,7 +33,15 @@ def generate(directory):
     #relative { top:60px; width:10rem }
     #reset { top:80px; font-size:initial }
     #art { position:absolute; left:0; top:100px; width:96px; height:32px }
-    #native { position:absolute; left:104px; top:100px }
+    .image { position:absolute; top:100px }
+    #native { left:132px }
+    #html { left:154px }
+    #em { left:196px; width:2em; height:16px }
+    #mixed { left:248px; width:calc(1em + 8px); height:16px }
+    #constrained { left:290px; width:64px; max-width:32px; height:16px }
+    #relative-parent { left:348px; width:100px }
+    #relative-parent img { display:block; width:50%; height:16px }
+    #vector { left:415px }
     #text { position:absolute; top:140px; left:0; font-size:20px;
             font-weight:bold; font-style:italic; text-decoration:underline;
             color:#283582 }
@@ -45,7 +53,14 @@ def generate(directory):
     <div class=bar id=fixed></div>
     <div class=bar id=relative></div>
     <div class=bar id=reset></div>
-    <img id=art src=checker.png><img id=native src=checker.png>
+    <img id=art src=checker.png><img id=native class=image src=checker.png>
+    <img id=html class=image width=24 height=16 src=checker.png>
+    <img id=em class=image src=checker.png><img id=mixed class=image src=checker.png>
+    <img id=constrained class=image src=checker.png>
+    <div id=relative-parent class=image><img src=checker.png></div>
+    <svg id=vector class=image width=24 height=16 viewBox="0 0 24 16">
+      <rect width=24 height=16 fill="red"/>
+    </svg>
     <div id=text>Bold italic and underlined</div>
     <div id=mono>Fixed width and struck</div>
     ''')

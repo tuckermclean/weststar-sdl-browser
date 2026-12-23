@@ -22,13 +22,14 @@ def verify_bars(frame, widths):
         assert frame.getpixel((width, y)) != green, (y, width)
 
 
-def verify_images(frame, natural_width):
+def verify_images(frame, zoom):
+    widths = (96, 4, 24, 32, 24, 32, 50, 24) if zoom == 100 else (120, 5, 30, 40, 30, 40, 50, 30)
+    colors = {(255, 0, 0), (0, 0, 255)}
+    for left, width in zip((0, 132, 154, 196, 248, 290, 348, 415), widths):
+        assert frame.getpixel((left + width - 1, 128)) in colors, (left, width)
+        assert frame.getpixel((left + width, 128)) == frame.getpixel((500, 128)), (left, width)
     for y in range(131, 154):
-        assert set(frame.crop((1, y, 95, y + 1)).getdata()) == {
-            (255, 0, 0), (0, 0, 255),
-        }
-    assert frame.getpixel((103 + natural_width, 128)) in ((255, 0, 0), (0, 0, 255))
-    assert frame.getpixel((104 + natural_width, 128)) == frame.getpixel((500, 128))
+        assert set(frame.crop((1, y, widths[0] - 1, y + 1)).getdata()) == colors
 
 
 def verify_text(frame):
@@ -52,7 +53,7 @@ def reading(binary, output):
             before = ImageGrab.grab().convert('RGB')
             before.save(output / 'reading-100.png')
             verify_bars(before, (160, 140, 100, 160, 160))
-            verify_images(before, 4)
+            verify_images(before, 100)
             verify_text(before)
             window = xdo('search', '--name', 'Stele / Weststar M13')
             xdo('windowfocus', window)
@@ -65,10 +66,10 @@ def reading(binary, output):
 
             after = change('ctrl+plus')
             after.save(output / 'reading-125.png')
-            # The browser keeps the 800px CSS viewport. Only font-relative
-            # widths and unsized raster images respond to the reading scale.
+            # The browser keeps the CSS viewport, scales image pixel
+            # dimensions, and resolves relative units without a second scale.
             verify_bars(after, (200, 175, 100, 200, 200))
-            verify_images(after, 5)
+            verify_images(after, 125)
             verify_text(after)
             reset = change('ctrl+0')
             assert ImageChops.difference(before.crop((0, 28, 780, 465)),
@@ -81,12 +82,15 @@ def reading(binary, output):
 
 def anchor(binary, output):
     fixture = output / 'anchor.html'
-    prose = 'A reading zoom should keep the paragraph at the top of the screen. ' * 60
+    prose = '<br>'.join(f'Line {i} of the paragraph' for i in range(110))
     fixture.write_text('''<!doctype html><style>
-        body { margin:0 } p { margin:0; max-width:420px }
+        body { margin:0 } p { margin:0; width:420px; line-height:20px }
+        #lead { height:320px }
         #mark { height:80px; background:#337755 }
-        #after { height:1000px }
-        </style>''' + f'<p>{prose}</p><div id=mark>Reading position</div><div id=after></div>')
+        #stripe { position:fixed; top:0; left:0; width:100%; height:20px;
+                  background:#942b5c; z-index:2 }
+        </style><div id=lead></div><div id=mark>Reading position</div>
+        <div id=stripe>Fixed header</div>''' + f'<p>{prose}</p>')
     log = output / 'anchor.log'
     with log.open('wb') as trace:
         process = subprocess.Popen(['qemu-i386', '-cpu', '486', str(binary), '--x11',
@@ -94,13 +98,26 @@ def anchor(binary, output):
                                     env=os.environ | {'M15_PROFILE': '1'})
         try:
             wait(process, log, lambda: 'M18 FINAL_PRESENT_US' in log.read_text())
-            assert ImageGrab.grab().getpixel((300, 35)) == (51, 119, 85)
+            assert ImageGrab.grab().getpixel((300, 56)) == (51, 119, 85)
             window = xdo('search', '--name', 'Stele / Weststar M13')
             xdo('windowfocus', window)
-            start = log.stat().st_size
-            xdo('key', 'ctrl+plus')
-            wait(process, log, lambda: 'M28 SCROLL_PRESENT' in log.read_text()[start:])
-            assert ImageGrab.grab().getpixel((300, 35)) == (51, 119, 85)
+
+            def change(key):
+                start = log.stat().st_size
+                xdo('key', key)
+                wait(process, log, lambda: 'M28 SCROLL_PRESENT' in log.read_text()[start:])
+                changed = log.read_text()[start:]
+                return int(re.search(r'M28 SCROLL_PRESENT y=(\d+)', changed)[1])
+
+            before = change('Page_Down')
+            assert 700 <= before <= 1000, before
+            after = change('ctrl+plus')
+            # The ordinary prelude is 400px in both layouts. Preserve the
+            # same line in the paragraph once its 20px line height grows.
+            expected = 400 + round((before - 400) * 1.25)
+            assert abs(after - expected) <= 12, (before, after, expected)
+            reset = change('ctrl+0')
+            assert abs(reset - before) <= 5, (before, reset)
         finally:
             process.terminate()
             process.wait(timeout=5)
@@ -142,4 +159,4 @@ if __name__ == '__main__':
     reading(binary, output)
     anchor(binary, output)
     svg(binary, output)
-    print('PASS: font-led zoom, bitmap decorations, image sizing and sampling, SVG edges and clips')
+    print('PASS: fixed image zoom, reading position, bitmap text, image sampling, and SVG clips')

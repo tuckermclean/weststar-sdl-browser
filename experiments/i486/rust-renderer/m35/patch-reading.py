@@ -40,37 +40,18 @@ for old, new in [
 ]:
     edit(engine, old, new)
 
-edit(engine, 'int m32_resize(m13_doc *d, int w, int h, int zoom)', '''static int m19_find_box_y(const ns_box *, const ns_node *, double, double *, unsigned);
-
-static gboolean reading_node_y(const ns_box *root, const ns_node *node, double *y)
-{
-    return (m19_find_box_y(root, node, 0, y, 0) ||
-            ns_box_inline_rect_for_dom(root, node, NULL, y, NULL, NULL)) &&
-           isfinite(*y);
-}
-
-int m32_resize(m13_doc *d, int w, int h, int zoom, int *scroll)''')
+edit(engine, 'int m32_resize(m13_doc *d, int w, int h, int zoom)',
+     Path(__file__).with_name('reading-anchor.inc').read_text() +
+     '\nint m32_resize(m13_doc *d, int w, int h, int zoom, int *scroll)')
 edit(engine, '''    clear_scroll_cache(d);
-    set_view_size(d,w,h,zoom);''', '''    const ns_node *anchor = NULL;
-    double old_y = 0;
-    if (d->root && *scroll > 0 && d->zoom != zoom) {
-        int xs[] = {d->width / 2, d->width / 4, d->width * 3 / 4};
-        for (unsigned i = 0; i < G_N_ELEMENTS(xs) && !anchor; ++i) {
-            const ns_node *node = ns_box_hit_dom(d->root, xs[i] + d->scroll_x, *scroll + 12);
-            if (node && !ns_node_is_tag(node, NS_TAG_HTML) &&
-                !ns_node_is_tag(node, NS_TAG_BODY) &&
-                reading_node_y(d->root, node, &old_y) && fabs(old_y - *scroll) < 64)
-                anchor = node;
-        }
-    }
+    set_view_size(d,w,h,zoom);''', '''    reading_anchor anchor = {0};
+    if (d->zoom != zoom) anchor = reading_capture(d, *scroll);
     clear_scroll_cache(d);
     set_view_size(d,w,h,zoom);''')
 edit(engine, '''    d->layout_sheets = sheets;
     return m30_relayout_images(d);''', '''    d->layout_sheets = sheets;
     if (!m30_relayout_images(d)) return 0;
-    double new_y;
-    if (anchor && reading_node_y(d->root, anchor, &new_y))
-        *scroll = (int)CLAMP(*scroll + new_y - old_y, 0, d->doc_height);
+    *scroll = reading_restore(d, anchor, *scroll);
     return 1;''')
 
 edit(css, 'static double\nresolve_font_size_px', '''static double reading_scale = 1.0;
@@ -130,3 +111,40 @@ edit(layout, '    gboolean ratio_only = box->media && box->media->intrinsic_rati
         nat_h *= scale;
     }
     gboolean ratio_only = box->media && box->media->intrinsic_ratio_only;''')
+
+# Scale winning fixed image lengths while their units are still known.
+# HTML width/height for img already enter the cascade as presentational
+# hints. Include the image bit in style sharing so an equally styled
+# ordinary block never inherits the reader-specific sizing.
+edit(css, '''cascade_for(GArray *matches, ns_style *out, const ns_style *parent_style,
+            const ns_style *layout_parent, gboolean is_root, double root_px)''',
+     '''cascade_for(GArray *matches, ns_style *out, const ns_style *parent_style,
+            const ns_style *layout_parent, gboolean is_root, double root_px,
+            gboolean reading_image)''')
+edit(css, '    reading_scale_declaration(out, NS_CSS_LINE_HEIGHT);', '''    reading_scale_declaration(out, NS_CSS_LINE_HEIGHT);
+    if (reading_image) {
+        static const ns_css_prop dimensions[] = {
+            NS_CSS_WIDTH, NS_CSS_HEIGHT, NS_CSS_MIN_WIDTH, NS_CSS_MIN_HEIGHT,
+            NS_CSS_MAX_WIDTH, NS_CSS_MAX_HEIGHT,
+        };
+        for (guint i = 0; i < G_N_ELEMENTS(dimensions); ++i)
+            reading_scale_declaration(out, dimensions[i]);
+    }''')
+edit(css, '        share_key_t probe;', '''        const guint8 reading_image = reading_scale != 1 &&
+            (ns_node_is_tag(node, NS_TAG_IMG) || ns_node_is_tag(node, NS_TAG_SVG));
+        share_key_t probe;''')
+edit(css, '''                            var_matches, pending_matches, pe_g, n_pe);
+            probe.data = g_share_scratch->data;''', '''                            var_matches, pending_matches, pe_g, n_pe);
+            g_byte_array_append(g_share_scratch, &reading_image, sizeof reading_image);
+            probe.data = g_share_scratch->data;''')
+edit(css, 'node->parent->kind == NS_NODE_DOCUMENT, *root_px);',
+     'node->parent->kind == NS_NODE_DOCUMENT, *root_px, reading_image);')
+edit(css, '''                                ? s : NULL,
+                            FALSE, *root_px);''', '''                                ? s : NULL,
+                            FALSE, *root_px, FALSE);''')
+edit(layout, '''        double w = css_w > 0 ? css_w : (size.has_width  ? size.width  : 0);
+        double h = css_h > 0 ? css_h : (size.has_height ? size.height : 0);''',
+     '''        extern double m35_reading_scale(void);
+        double scale = m35_reading_scale();
+        double w = css_w > 0 ? css_w : (size.has_width  ? size.width  * scale : 0);
+        double h = css_h > 0 ? css_h : (size.has_height ? size.height * scale : 0);''')
