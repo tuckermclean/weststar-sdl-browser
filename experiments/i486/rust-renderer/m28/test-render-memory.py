@@ -1,5 +1,7 @@
 """Exercise distant cached bands, Back, and live cache reclamation."""
 import argparse
+from collections import Counter
+from io import BytesIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import os
@@ -9,7 +11,7 @@ import subprocess
 import threading
 import time
 
-from PIL import ImageChops, ImageGrab
+from PIL import Image, ImageChops, ImageGrab
 
 open_browser = run_path(str(Path(__file__).with_name("test-startup.py")))["open_browser"]
 VIEW = (0, 28, 800, 462)
@@ -34,34 +36,39 @@ def make_page(name, link):
         colors.reverse()
     blocks = "".join(f'<section style="background:{color}">{name} {i}</section>'
                      for i, color in enumerate(colors))
-    return f"""<!doctype html><style>
+    return f"""<!doctype html><link rel="stylesheet" href="/page.css"><style>
 body {{ margin:0 }} a {{ position:absolute; display:block; width:100px; height:32px }}
 section {{ height:480px; color:black }}
-</style><a href="{link}">Open next page</a>{blocks}""".encode()
+</style><a href="{link}">Open next page</a><img src="/mark.png" alt="Mark" width="32" height="32">{blocks}""".encode()
 
 
 def main(binary, output):
     output.mkdir(parents=True, exist_ok=True)
     log = output / "memory.log"
-    held = threading.Event()
-    release = threading.Event()
-    visits = 0
+    offline = threading.Event()
+    requests = Counter()
+    image = BytesIO()
+    Image.new("RGB", (32, 32), (193, 62, 24)).save(image, "PNG")
+    bodies = {
+        "/a": ("text/html", make_page("A", "/b")),
+        "/b": ("text/html", make_page("B", "/a")),
+        "/page.css": ("text/css", b'@import "/mark.css";'),
+        "/mark.css": ("text/css", b"img { position:absolute; top:8px; left:240px }"),
+        "/mark.png": ("image/png", image.getvalue()),
+    }
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
 
         def do_GET(self):
-            nonlocal visits
-            if self.path == "/a":
-                visits += 1
-                if visits > 1:
-                    held.set()
-                    release.wait(10)
-                data = make_page("A", "/b")
-            else:
-                data = make_page("B", "/a")
+            requests[self.path] += 1
+            if offline.is_set():
+                self.send_error(503)
+                return
+            kind, data = bodies[self.path]
             self.send_response(200)
+            self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -87,6 +94,7 @@ def main(binary, output):
                 def settled(after):
                     wait(process, log, lambda: "M18 FINAL_PRESENT_US" in log.read_text()[after:])
                     wait(process, log, ready)
+                    wait(process, log, lambda: ImageGrab.grab().getpixel((251, 46)) == (193, 62, 24))
 
                 def scroll(key, y):
                     start = log.stat().st_size
@@ -115,24 +123,28 @@ def main(binary, output):
                     assert "M33 BACK_SAVE y=0 " in log.read_text()[after:]
                     return snapshot()
 
-                def go_back(expected, cached):
-                    held.clear()
-                    release.clear()
+                def restore(key, expected, cached):
+                    before = requests.copy()
+                    offline.set()
                     after = log.stat().st_size
-                    xdo("key", "alt+Left")
-                    assert held.wait(8), log.read_text()
-                    if cached:
-                        assert "M33 BACK_PRESENT y=0 " in log.read_text()[after:]
-                    else:
-                        assert "M33 BACK_PRESENT" not in log.read_text()[after:]
-                    assert not ImageChops.difference(expected, snapshot()).getbbox()
-                    release.set()
-                    settled(after)
-                    assert not ImageChops.difference(start_screen, snapshot()).getbbox()
+                    try:
+                        xdo("key", key)
+                        settled(after)
+                        trace = log.read_text()[after:]
+                        assert ("M33 BACK_PRESENT y=0 " in trace) == cached, trace
+                        assert "M34 HISTORY_RESTORE" in trace, trace
+                        assert trace.count("M34 ASSET_REUSE kind=1 ") >= 2, trace
+                        assert "M34 ASSET_REUSE kind=2 " in trace, trace
+                        assert requests == before, (before, requests)
+                        assert not ImageChops.difference(expected, snapshot()).getbbox()
+                    finally:
+                        offline.clear()
 
+                next_screen = open_b()
+                restore("alt+Left", start_screen, True)
+                restore("alt+Right", next_screen, False)
+                restore("alt+Left", start_screen, True)
                 open_b()
-                go_back(start_screen, True)
-                b_screen = open_b()
                 scroll("Page_Down", 480)
                 scroll("Page_Up", 0)
                 wait(process, log, lambda: re.search(
@@ -145,7 +157,7 @@ def main(binary, output):
                 scroll("Page_Down", 480)
                 trace = scroll("Page_Up", 0)
                 assert "M14 SCROLL y=0 rows=434 " in trace, trace
-                go_back(b_screen, False)
+                restore("alt+Left", start_screen, False)
                 after = log.stat().st_size
                 available(30000)
                 wait(process, log, lambda: re.search(
@@ -159,8 +171,8 @@ def main(binary, output):
                 wait(process, log, lambda: re.search(
                     r"M33 MEMORY available_kib=4206592 budget=4194304 ", log.read_text()[after:]))
         finally:
-            release.set()
-    print("M33 PASS: multi-screen render cache, Back snapshot, pressure eviction, and cache recovery")
+            offline.clear()
+    print("M34 PASS: offline Back and Forward with external CSS and images, pressure eviction, and cache recovery")
 
 
 if __name__ == "__main__":

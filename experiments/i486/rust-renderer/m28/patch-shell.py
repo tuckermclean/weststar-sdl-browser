@@ -382,36 +382,87 @@ edit(shell, "    fn m13_height(doc:*const c_void)->i32;", """    fn m13_height(d
 edit(shell, "struct Resources {\n    base: Url,", """struct Resources {
     ui: Option<std::sync::Weak<X11Shared>>,
     http: Option<Http1Client>,
+    saved_assets: Option<SharedAssets>,
+    css_lookahead: CssLookahead,
     base: Url,""")
-edit(shell, "        Self { base,trusted,css_bytes", "        Self { ui: None, http: None, base,trusted,css_bytes")
-edit(shell, "    fn get(&mut self, kind:u32, href:&str)", """    fn fetch(&mut self, url: Url) -> Result<fetch::Response, fetch::FetchError> {
+edit(shell, "        Self { base,trusted,css_bytes", "        Self { ui: None, http: None, saved_assets: None, css_lookahead: CssLookahead::default(), base,trusted,css_bytes")
+edit(shell, "    fn get(&mut self, kind:u32, href:&str)", """    fn fetch(&mut self, url: Url, kind: u32) -> Result<Arc<fetch::Response>, fetch::FetchError> {
+        if let Some(cache) = &self.saved_assets {
+            if let Some(response) = cache.lock().unwrap().get(&url, kind) {
+                if std::env::var_os("M15_PROFILE").is_some() {
+                    eprintln!("M34 ASSET_REUSE kind={kind} bytes={}", response.body.len());
+                }
+                return Ok(response);
+            }
+        }
+        if kind == 1 {
+            if let Some(result) = self.css_lookahead.request(&url, self.http.as_mut(), self.saved_assets.as_ref()) {
+                return result.map(|response| self.store_asset(url, kind, response));
+            }
+        }
         let request = Request::get(url);
-        if let Some(http) = self.http.as_mut().filter(|_|
+        let response = if let Some(http) = self.http.as_mut().filter(|_|
             matches!(request.url.scheme().as_str(), "http" | "https"))
         {
-            http.fetch(&request)
+            if kind == 1 {
+                http.fetch_with_wire_limit(&request, Some(CSS_WIRE_LIMIT), |_, _| {})
+            } else {
+                http.fetch(&request)
+            }
         } else {
             fetch::fetch(&request)
+        }?;
+        Ok(self.store_asset(request.url, kind, response))
+    }
+
+    fn store_asset(&mut self, url: Url, kind: u32, mut response: fetch::Response) -> Arc<fetch::Response> {
+        let retain = response.status / 100 == 2 && retain_response(&response);
+        response.headers.retain(|(name, _)| name.eq_ignore_ascii_case("content-type")
+            || name.eq_ignore_ascii_case("content-encoding"));
+        response.headers.shrink_to_fit();
+        let response = Arc::new(response);
+        if retain {
+            if let Some(cache) = &self.saved_assets {
+                cache.lock().unwrap().insert(url, kind, Arc::clone(&response));
+            }
         }
+        response
     }
 
     fn get(&mut self, kind:u32, href:&str)""")
-edit(shell, "        let r=fetch::fetch(&Request::get(url)).ok()?;", "        let r=self.fetch(url).ok()?;")
+edit(shell, "    let res=&mut *(ctx as *mut Resources);", """    let res=&mut *(ctx as *mut Resources);
+    match kind {
+        3 => {
+            if res.css_lookahead.enabled { res.css_lookahead.add(Url::new(href)); }
+            return 0;
+        }
+        4 => return i32::from(res.css_lookahead.enabled),
+        5 => { res.css_lookahead.finish(); return 0; }
+        _ => {}
+    }""")
+edit(shell, "        let r=fetch::fetch(&Request::get(url)).ok()?;", "        let r=self.fetch(url,kind).ok()?;")
 edit(shell, "        let name=url.as_str().to_string();\n        let r=match fetch::fetch(&Request::get(url))",
      """        let name=url.as_str().to_string();
         if let Some(ui) = self.ui.as_ref().and_then(std::sync::Weak::upgrade) {
             ui.resource_status(format!("Loading stylesheet {}", asset_name(&url)));
         }
-        let r=match self.fetch(url)""")
+        let r=match self.fetch(url,1)""")
 edit(shell, "        if r.status/100!=2{eprintln!(\"M19 CSS REJECT", """        if let Some(ui) = self.ui.as_ref().and_then(std::sync::Weak::upgrade) {
             ui.resource_status("Applying styles and laying out page".into());
         }
         if r.status/100!=2{eprintln!("M19 CSS REJECT""")
+source = shell.read_text()
+assert source.count("self.scratch=r.body;") == 2
+source = source.replace("self.scratch=r.body;",
+                        "self.scratch=Arc::try_unwrap(r).map_or_else(|r| r.body.clone(), |r| r.body);")
+shell.write_text(source.replace('eprintln!("M13 CSS {} {}",r.final_url.as_str(),self.scratch.len());',
+    'eprintln!("M13 CSS {} {}",self.final_css_url.as_ref().unwrap().to_string_lossy(),self.scratch.len());'))
 edit(shell, "struct Session {\n    final_url: Url,", """struct Session {
     zoom: u32,
     opened_zoom: u32,
     scroll_x: u32,
     cache_limit: usize,
+    allow_history: bool,
     final_url: Url,""")
 edit(shell, "w:u32,h:u32,scroll:u32,doc_height:u32,rgb", "w:u32,h:u32,scroll:u32,doc_height:u32,scroll_x:u32,doc_width:u32,rgb")
 edit(shell, """    fn load(url:&Url,trusted:bool)->R<Self>{
@@ -432,14 +483,15 @@ edit(shell, """    fn load(url:&Url,trusted:bool)->R<Self>{
         } else {
             fetch::fetch(&request)
         };
-        let r = result.map_err(fetch::err_to_string)?;""")
+        let r = result.map_err(fetch::err_to_string)?;
+        let allow_history = retain_response(&r);""")
 edit(shell, '        eprintln!("M13 DOCUMENT {} bytes={}",r.final_url.as_str(),body.len());\n        let res=Resources::new(r.final_url.clone(),trusted);\n        Ok(Self{final_url:r.final_url,body,resources:Box::new(res),doc:ptr::null_mut(),dims:(0,0),defer_fixed_images:false})',
      '''        let log_url = r.final_url.as_str().split('?').next().unwrap_or("");
         eprintln!("M13 DOCUMENT {log_url} bytes={}",body.len());
         let mut res=Resources::new(r.final_url.clone(),trusted);
         res.ui = ui;
         res.http = http.as_deref().cloned();
-        Ok(Self{zoom:100,opened_zoom:100,scroll_x:0,cache_limit:0,final_url:r.final_url,body,
+        Ok(Self{zoom:100,opened_zoom:100,scroll_x:0,cache_limit:0,allow_history,final_url:r.final_url,body,
             resources:Box::new(res),doc:ptr::null_mut(),dims:(0,0),defer_fixed_images:false})''')
 edit(shell, """        if w==0||w>800||h==0||h>600{return Err("viewport outside 1..800 x 1..600".into());}
         if self.doc.is_null()||self.dims!=(w,h){
@@ -477,12 +529,13 @@ edit(shell, "struct App {\n    defer_fixed_images:", """struct App {
     scroll_x: u32,
     memory: RenderMemory,
     displayed_url: Option<Url>,
-    going_back: bool,
+    history_move: Option<HistoryMove>,
+    history_page: Option<HistoryPage>,
     http: Http1Client,
     request: Option<Request>,
     form: Option<FormEdit>,
     defer_fixed_images:""")
-edit(shell, "Self{defer_fixed_images:false,history:", """Self{zoom:100,scroll_x:0,memory:RenderMemory::new(),displayed_url:None,going_back:false,http:Http1Client::new(),request:None,form:None,
+edit(shell, "Self{defer_fixed_images:false,history:", """Self{zoom:100,scroll_x:0,memory:RenderMemory::new(),displayed_url:None,history_move:None,history_page:None,http:Http1Client::new(),request:None,form:None,
             defer_fixed_images:false,history:""")
 edit(shell, "    fn viewport(&self)->Rect{", """    fn page_status(&self) -> String {
         if self.loading {
@@ -502,15 +555,16 @@ edit(shell, "let (ticket, worker) = self.pending.take().unwrap();", "let (ticket
 edit(shell, """                let trusted = page.resources.trusted;
                 match std::thread""", """                let trusted = page.resources.trusted;
                 let http = page.resources.http.clone();
+                let saved_assets = page.resources.saved_assets.clone();
                 let name = href.as_deref().map(|href| asset_name(&base.resolve(href))).unwrap_or_default();
                 match std::thread""")
 edit(shell, "                    let mut resources = Resources::new(base, trusted);",
-     "                    let mut resources = Resources::new(base, trusted);\n                    resources.http = http;")
+     "                    let mut resources = Resources::new(base, trusted);\n                    resources.http = http;\n                    resources.saved_assets = saved_assets;")
 edit(shell, "Ok(worker) => self.pending = Some((ticket, worker)),", "Ok(worker) => self.pending = Some((ticket, worker, name)),")
 source = shell.read_text()
 start = source.index("fn run_x11(")
 end = source.index("fn run()->R<()>", start)
-modules = ["x11-scrollbars.rs", "render-memory.rs", "x11-forms.rs", "x11-loop.rs"]
+modules = ["x11-scrollbars.rs", "render-memory.rs", "history-resources.rs", "css-lookahead.rs", "x11-forms.rs", "x11-loop.rs"]
 shell.write_text(source[:start] + "\n\n".join(impl.with_name(name).read_text() for name in modules)
                  + "\n\n" + source[end:])
 # The former X11 fail path composed a full RGBA frame on top of render bands.

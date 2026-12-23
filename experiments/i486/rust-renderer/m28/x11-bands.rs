@@ -48,20 +48,25 @@ fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()
     app.status = "Fetching document".into();
     let vp = app.viewport();
     reclaim_render_memory(app, true);
-    let returning = std::mem::take(&mut app.going_back);
-    let back = if returning {
-        app.memory.back.take().filter(|back| &back.url == app.history.current()
+    let movement = app.history_move.take();
+    let restored = movement.and_then(|direction| app.history_page.take().filter(|entry|
+        entry.direction == direction && &entry.url == app.history.current()));
+    let leaving = !greeted && (app.request.is_some() ||
+        app.displayed_url.as_ref().is_some_and(|url| url != app.history.current()));
+    let back = if movement == Some(HistoryMove::Back) {
+        app.memory.back.take().filter(|back| restored.is_some() && &back.url == app.history.current()
             && back.viewport == vp && back.zoom == app.zoom)
     } else {
-        if !greeted && (app.request.is_some() ||
-            app.displayed_url.as_ref().is_some_and(|url| url != app.history.current())) {
+        if leaving && app.session.as_ref().is_some_and(|page| page.allow_history) {
             save_back_screen(app, conn);
         }
         None
     };
+    let keep_departing = leaving.then(|| movement.map_or(HistoryMove::Back, HistoryMove::opposite));
     release_departing_bands(app);
     conn.clear_page_ui();
-    let origin = back.as_ref().map_or((0, 0), |back| (back.x, back.y));
+    let origin = restored.as_ref().map_or((0, 0), |page| page.origin(app.zoom));
+    if restored.is_some() { app.status = "Restoring saved page".into(); }
     let mut preview = false;
     if let Some(back) = back.filter(|back| !back.pixels.is_empty()) {
         conn.draw(|x| x.present_backing(window, x11_rect(vp), &back.pixels).map_err(err))?;
@@ -73,7 +78,7 @@ fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()
         present_startup(conn, window, vp, "Opening document")?;
     }
     present_x11_chrome(app, conn, window, app.history.current().as_str())?;
-    if let Err(error) = load_x11_bands(app, conn, window, origin, preview) {
+    if let Err(error) = load_x11_bands(app, conn, window, origin, preview, restored, keep_departing) {
         if preview {
             app.view = None;
             app.session = None;
@@ -92,21 +97,40 @@ fn refresh(app: &mut App, conn: &X11Ui, window: WindowId, greeted: bool) -> R<()
 }
 
 fn load_x11_bands(app: &mut App, conn: &X11Ui, window: WindowId,
-                  (restore_x, restore_y): (u32, u32), preview: bool) -> R<()> {
+                  (restore_x, restore_y): (u32, u32), preview: bool,
+                  restored: Option<HistoryPage>, keep_departing: Option<HistoryMove>) -> R<()> {
     let start = Instant::now();
     let vp = app.viewport();
     let submission = app.request.is_some();
-    let mut page = Session::load_request(
-        app.request.take().unwrap_or_else(|| Request::get(app.history.current().clone())),
-        app.trusted, Some(&mut app.http), Some(Arc::downgrade(&conn.shared)),
-    )?;
+    let mut page = if let Some(entry) = restored {
+        let mut page = entry.page;
+        page.resources.http = Some(app.http.clone());
+        eprintln!("M34 HISTORY_RESTORE bytes={}", page.body.len());
+        page
+    } else {
+        Session::load_request(
+            app.request.take().unwrap_or_else(|| Request::get(app.history.current().clone())),
+            app.trusted, Some(&mut app.http), Some(Arc::downgrade(&conn.shared)),
+        )?
+    };
     if submission {
         app.history.navigate(page.final_url.clone());
     }
+    if let Some(direction) = keep_departing {
+        app.history_page = None;
+        save_departing_page(app, conn, direction);
+    } else {
+        app.session = None;
+    }
     let had_document = app.view.take().is_some();
-    app.session = None;
     app.memory.rows = 0;
     reclaim_render_memory(app, true);
+    if page.allow_history {
+        let used = app.history_page.as_ref().map_or(0, HistoryPage::bytes);
+        let assets = page.resources.saved_assets.get_or_insert_with(Default::default);
+        assets.lock().unwrap().resize(app.memory.asset_budget.saturating_sub(used));
+    }
+    page.resources.css_lookahead.enabled = app.memory.parallel_css;
     let ticket = conn.paint(vp, true, !preview);
     page.zoom = app.zoom;
     page.scroll_x = restore_x;
@@ -274,6 +298,5 @@ fn same_document_x11(app: &mut App, conn: &X11Ui, window: WindowId) -> R<bool> {
     let y = page.fragment_scroll(fragment(raw).unwrap_or(""))?;
     repaint_x11(app, conn, window, y, false)?;
     app.displayed_url = Some(app.history.current().clone());
-    app.memory.back = None;
     Ok(true)
 }

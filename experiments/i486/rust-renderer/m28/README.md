@@ -41,9 +41,9 @@ horizontal panning clear the cache so pixels from different layouts or
 horizontal origins cannot mix.
 
 The offscreen bands and one Back snapshot share a budget. The snapshot uses
-the X server's native pixel format and reappears while the page loads again.
-Viewport size and zoom must match, and an evicted snapshot can still supply the
-stored scroll position. The browser samples available guest memory during
+the X server's native pixel format and reappears while the page is restored.
+Viewport size and zoom must match for instant display. Back can still restore
+the saved scroll position even after discarding the snapshot. The browser samples available guest memory during
 idle time and before navigation. The budget is at most one twenty-fourth of
 guest RAM, capped at 8 MiB. Low headroom discards offscreen pixels. Nearby and
 recent bands have priority during partial eviction. `M33_CACHE_KIB` can lower
@@ -105,3 +105,20 @@ The browser retains cookies in memory for the session. Use
 `--trusted-network` for HTTP and HTTPS pages, as with ordinary navigation.
 `test-browser-controls.py` runs a local CGI fixture under the same i486
 CPU target and checks chrome, resizing, scrollbars, page zoom and login.
+
+## History replay and cold stylesheet requests
+
+Back and Forward can rebuild the adjacent history entry from its saved HTML,
+stylesheet responses, and encoded images. The retained page releases its layout
+tree and decoded textures. Saved responses are kept in memory and have their
+own limit, capped at 8 MiB across the current and previous page. When headroom
+falls, Weststar keeps a smaller allowance, with HTML and CSS ahead of images.
+Unavailable or evicted responses use the existing fetch path. Responses marked
+`Cache-Control: no-store` are left out of history replay. Reload fetches a new
+document and resources.
+
+On a host or guest with at least 16 MiB available, Weststar can overlap a linked
+stylesheet request with one lookahead request. It still consumes sheets and
+imports in cascade order. Both HTTP stylesheet transfers have a bounded wire
+size. The cold-load fixture compares this path with `M34_CSS_SERIAL=1` and
+checks that the requests overlap and the cascade still renders the same pixels.

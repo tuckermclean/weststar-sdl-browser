@@ -5,7 +5,6 @@ struct BackScreen {
     url: Url,
     viewport: Rect,
     zoom: u32,
-    x: u32,
     y: u32,
     pixels: Vec<u8>,
     saved_at: Instant,
@@ -14,6 +13,8 @@ struct BackScreen {
 struct RenderMemory {
     back: Option<BackScreen>,
     budget: usize,
+    asset_budget: usize,
+    parallel_css: bool,
     rows: usize,
     sampled: Option<Instant>,
     limit: usize,
@@ -23,7 +24,7 @@ struct RenderMemory {
 impl RenderMemory {
     fn new() -> Self {
         Self {
-            back: None, budget: 0, rows: 0, sampled: None,
+            back: None, budget: 0, asset_budget: 0, parallel_css: false, rows: 0, sampled: None,
             limit: std::env::var("M33_CACHE_KIB").ok().and_then(|s| s.parse::<usize>().ok())
                 .unwrap_or(8192).min(8192) * KIB,
             meminfo: std::env::var_os("M33_MEMINFO").map(Into::into)
@@ -93,6 +94,23 @@ fn reclaim_render_memory(app: &mut App, force: bool) {
                   available.unwrap_or(0), memory.budget, memory.rows, memory.back_bytes(),
                   old_rows.saturating_sub(memory.rows) + saved.saturating_sub(memory.back_bytes()));
     }
+    // Encoded responses cost much less than decoded textures or whole screen
+    // snapshots. Keep a small replay allowance even after dropping pixel caches.
+    let asset_ceiling = (total / 24).saturating_mul(KIB).min(8 * 1024 * KIB);
+    let asset_budget = match available {
+        Some(free) if free < reserve => (free / 4 * KIB).min(512 * KIB).min(asset_ceiling),
+        Some(free) => (free.saturating_mul(KIB) / 4).min(asset_ceiling),
+        None => asset_ceiling.min(256 * KIB),
+    };
+    // Both stylesheet transfers have a two MiB wire budget. Keep the
+    // lookahead idle under memory pressure, leaving room for both bodies
+    // and the parser's temporary buffers.
+    memory.parallel_css = available.is_some_and(|kib| kib >= 16 * 1024)
+        && std::env::var_os("M34_CSS_SERIAL").is_none();
+    if let Some(page) = &mut app.session {
+        page.resources.css_lookahead.enabled = memory.parallel_css;
+    }
+    set_asset_budget(app, asset_budget);
 }
 
 fn save_back_screen(app: &mut App, conn: &X11Ui) {
@@ -104,7 +122,7 @@ fn save_back_screen(app: &mut App, conn: &X11Ui) {
     let mut x11 = conn.shared.conn.lock().unwrap();
     let area = x11_rect(viewport);
     let mut back = BackScreen {
-        url, viewport, zoom: app.zoom, x: shown.x, y: shown.y, pixels: Vec::new(),
+        url, viewport, zoom: app.zoom, y: shown.y, pixels: Vec::new(),
         saved_at: Instant::now(),
     };
     // Include space for the X11 reply header in the same budget as the rows.

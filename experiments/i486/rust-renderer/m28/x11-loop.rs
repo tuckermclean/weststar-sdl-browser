@@ -40,7 +40,11 @@ fn run_x11(mut app: App) -> R<()> {
             BrowserInput::Page(XIntent::Quit) => return Ok(()),
             BrowserInput::Navigate(command) => {
                 let mut use_anchor = true;
-                let going_back = matches!(command, Navigation::Back);
+                let history_move = match &command {
+                    Navigation::Back => Some(HistoryMove::Back),
+                    Navigation::Forward => Some(HistoryMove::Forward),
+                    _ => None,
+                };
                 let changed = match command {
                     Navigation::Back => app.history.back(),
                     Navigation::Forward => app.history.forward(),
@@ -56,7 +60,7 @@ fn run_x11(mut app: App) -> R<()> {
                     } else {
                         app.scroll_x = 0;
                         app.form = None;
-                        app.going_back = going_back;
+                        app.history_move = history_move;
                         refresh(&mut app, &conn, window, false)?;
                     }
                 } else {

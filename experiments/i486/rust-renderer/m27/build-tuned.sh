@@ -36,6 +36,7 @@ if [[ $p == out/m28 ]]; then
     python3 "$incremental/patch-scroll-cache.py" "$p/engine.c" "$p/images.inc"
     python3 "$incremental/patch-browser.py" "$p/engine.c" "$p/layout-generated.c"
     python3 "$incremental/patch-render-cache.py" "$p/engine.c"
+    python3 "$incremental/patch-css-lookahead.py" "$p/engine.c"
     "$cc" "${flags[@]}" "${inc[@]}" -c "$d/src/forms.c" -o "$p/forms.o"
     extra_objects=("$p/forms.o")
 fi
@@ -71,16 +72,18 @@ if [[ $p == out/m28 ]]; then
     CARGO_TARGET_DIR="${M28_CARGO_TARGET_DIR:-$root/$p/rust-target}"
     vendor=vendor/protolith-0.1.0
     backup=$(mktemp -d "$root/$p/shell.XXXXXXXX")
-    cp src/bin/m13.rs "$vendor/src/pixel.rs" "$vendor/src/x11/connection.rs" \
+    cp src/bin/m13.rs src/fetch/http1.rs "$vendor/src/pixel.rs" "$vendor/src/x11/connection.rs" \
         "$vendor/.cargo-checksum.json" "$backup/"
     restore() {
         mv "$backup/m13.rs" src/bin/m13.rs
+        mv "$backup/http1.rs" src/fetch/http1.rs
         mv "$backup/connection.rs" "$vendor/src/x11/connection.rs"
         mv "$backup/pixel.rs" "$vendor/src/pixel.rs"
         mv "$backup/.cargo-checksum.json" "$vendor/.cargo-checksum.json"
         rmdir "$backup"
     }
     trap restore EXIT
+    python3 "$root/$incremental/patch-http-limit.py" src/fetch/http1.rs
     python3 "$root/$incremental/patch-shell.py" src/bin/m13.rs "$vendor" "$root/$incremental/x11-bands.rs"
     cargo clean -p protolith --release --offline --locked --config vendor/cargo-config.toml \
         --target targets/i486-monolith-linux-musl.json -Zjson-target-spec
