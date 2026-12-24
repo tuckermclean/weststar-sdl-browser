@@ -1,0 +1,35 @@
+#!/bin/sh
+# The ISO itself is root. No initrd, overlay, login daemon or network.
+export PATH=/bin:/sbin HOME=/tmp DISPLAY=:0
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o size=512k,mode=1777 tmpfs /tmp
+mkdir -p /tmp/.X11-unix /tmp/run /tmp/log
+exec </dev/ttyS0 >/dev/ttyS0 2>&1
+echo M44_INIT
+uname -a
+head -5 /proc/meminfo
+cat /proc/fb /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/bits_per_pixel
+echo M44_X
+Xfbdev :0 -fb /dev/fb0 -ac -nolisten tcp -fp /usr/share/fonts/terminus,built-ins </dev/tty1 >/dev/ttyS0 2>&1 &
+xp=$!
+while [ ! -S /tmp/.X11-unix/X0 ]; do
+    kill -0 "$xp" || break
+    sleep 1
+done
+if [ -S /tmp/.X11-unix/X0 ]; then
+    echo M44_BROWSER
+    M15_PROFILE=1 /bounds42/weststar --x11 file:///weststar/corpus/wikipedia-486/index.html &
+    bp=$!
+    echo "M44_PIDS weststar=$bp Xfbdev=$xp"
+    while kill -0 "$bp" && kill -0 "$xp"; do
+        sleep 5
+        echo M44_SAMPLE
+        head -3 /proc/meminfo
+        for p in "$bp" "$xp"; do
+            grep -E '^(Name|VmHWM|VmRSS|RssAnon|RssFile):' /proc/"$p"/status
+        done
+    done
+fi
+echo M44_EXIT
+while true; do /bin/sh -i; sleep 1; done

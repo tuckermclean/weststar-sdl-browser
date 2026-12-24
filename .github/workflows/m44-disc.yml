@@ -1,0 +1,63 @@
+name: M44 cold boot Weststar on 16 MiB
+on:
+  push:
+    branches: [experiment/i486-16m]
+    paths: ['.github/workflows/m44-disc.yml', 'experiments/i486/rust-renderer/m44/init', 'experiments/i486/rust-renderer/m44/disc.sh', 'experiments/i486/rust-renderer/m44/smoke.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  disc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TEST: experiments/i486/rust-renderer/m44
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: m44-linux
+          run-id: '51673353304'
+          github-token: ${{ github.token }}
+          path: out/kernel
+      - uses: actions/download-artifact@v4
+        with:
+          name: weststar-i486-cd
+          run-id: '51665229895'
+          github-token: ${{ github.token }}
+          path: out/cd
+      - uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: '50819844134'
+          github-token: ${{ github.token }}
+          path: out/m12
+      - name: Prepare the baseline inputs
+        run: |
+          mkdir -p out/inputs
+          mv out/m12/target/guest.ext2 out/inputs/
+          bash "$TEST/../m43/fetch-inputs.sh" out/inputs
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios xorriso squashfs-tools e2fsprogs python3-pil
+      - name: Assemble read-only CD and check boot addresses
+        run: bash "$TEST/disc.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m44-weststar-16m
+          path: out/weststar-16m.iso
+          if-no-files-found: error
+      - name: Cold boot with 16 MiB and compare with 32 MiB
+        run: |
+          status=0
+          for ram in 16 32; do
+            timeout 210 python3 "$TEST/smoke.py" "$ram" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m44-boot-evidence
+          path: out/evidence/
