@@ -46,9 +46,14 @@ grep -q 'vga=788 console=ttyS0,115200n8 console=tty0' "$work/isolinux.cfg"
 mksquashfs "$stage" "$root" -processors 2 -no-progress -no-recovery -all-root \
     -mkfs-time 1704067200 -all-time 1704067200
 touch -d @1704067200 "$root" "$work/isolinux.cfg"
+# Replacement nodes inherit host credentials even with fixed ISO dates.
+# Normalize just these two Rock Ridge records to the guest's staging identity.
 xorriso -no_rc -indev "$inputs/monolith.iso" -outdev "$work/cd.iso" -boot_image any replay -boot_image any gpt_disk_guid=volume_date_uuid \
     -volume_date uuid 2024010100000000 -volume_date all_file_dates 2024010100000000 \
-    -map "$root" /rootfs.squashfs -map "$work/isolinux.cfg" /isolinux/isolinux.cfg -commit -end
+    -map "$root" /rootfs.squashfs -map "$work/isolinux.cfg" /isolinux/isolinux.cfg \
+    -chown 1000 /rootfs.squashfs /isolinux/isolinux.cfg -- \
+    -chgrp 1000 /rootfs.squashfs /isolinux/isolinux.cfg -- \
+    -chmod 0644 /rootfs.squashfs /isolinux/isolinux.cfg -- -commit -end
 xorriso -no_rc -osirrox on -indev "$work/cd.iso" -extract /rootfs.squashfs "$work/check.squashfs"
 unsquashfs -cat "$work/check.squashfs" bounds42/weststar | cmp - "$cd_dir/weststar"
 unsquashfs -cat "$work/check.squashfs" weststar/corpus/wikipedia-486/index.html | cmp - "$stage/weststar/corpus/wikipedia-486/index.html"

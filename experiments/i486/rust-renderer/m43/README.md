@@ -100,7 +100,11 @@ sha256sum -c "$d/evidence/iso.sha256"
 Use the x86-64 Debian tools pinned in [disc-packages](disc-packages). The
 script downloads, verifies and unpacks them under the input cache. Retain
 the .deb files to rebuild offline. The ISO uses a fixed SquashFS timestamp,
-normalized modes and ownership, fixed ISO dates, and a volume-derived GPT GUID.
+normalized modes and ownership, fixed volume dates and a volume-derived
+GPT GUID. Both replaced Rock Ridge directory entries have fixed owner
+and group 1000 so a runner with UID 1001 gets the same bytes. The guest
+payload belongs to root. The older staged disc with UID 1001 used the
+same executable. Its ISO digest differed because of these two entries.
 Run `/weststar/start` in the booted guest, or launch a local URL with
 `/weststar/start file:///weststar/corpus/wikipedia-486/index.html`.
 Inside a running X session the CD executable is `/bounds42/weststar`.

@@ -202,6 +202,10 @@ jobs:
           done
           cmp out/check-1.iso out/check-2.iso
           sha256sum out/check-1.iso | cut -d ' ' -f1 > out/i486-cd/ISO_SHA256
+          # For the measured pair, require the bytes actually cold-booted on the DX2.
+          if cmp -s "$baseline/evidence/files.sha256" out/i486-cd/SHA256SUMS; then
+            test "$(cat out/i486-cd/ISO_SHA256)" = "$(cut -d ' ' -f1 "$baseline/evidence/iso.sha256")"
+          fi
           cp "$baseline/disc-packages" out/i486-cd/DISC_TOOLS
           cp "$baseline/inputs.sha256" out/i486-cd/DISC_INPUTS
           cp "$OUTPUT/results/cd/detail.jsonl" out/i486-cd/PROFILE_SAMPLE.jsonl
