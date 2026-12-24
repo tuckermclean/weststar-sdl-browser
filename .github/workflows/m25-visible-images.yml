@@ -3,11 +3,20 @@ on:
   push:
     branches: [experiment/rust-renderer-i486]
     paths:
+      - '.github/workflows/m24-nowrap.yml'
       - '.github/workflows/m25-visible-images.yml'
       - 'experiments/i486/rust-renderer/m25/**'
       - 'experiments/i486/rust-renderer/m26/**'
       - 'experiments/i486/rust-renderer/m27/**'
       - 'experiments/i486/rust-renderer/m28/**'
+      - 'experiments/i486/rust-renderer/m35/**'
+      - 'experiments/i486/rust-renderer/m36/**'
+      - 'experiments/i486/rust-renderer/m37/**'
+      - 'experiments/i486/rust-renderer/m38/**'
+      - 'experiments/i486/rust-renderer/m39/**'
+      - 'experiments/i486/rust-renderer/m40/**'
+      - 'experiments/i486/rust-renderer/m41/**'
+      - 'experiments/i486/rust-renderer/m42/**'
   workflow_dispatch:
 permissions:
   contents: read

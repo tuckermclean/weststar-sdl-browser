@@ -167,6 +167,35 @@ jobs:
           python3 "$M23/live.py" out/m24/stele-bitmap out/m24/results/live | tee out/m24/results/live.log
           python3 "$M23/reference.py" out/m24/results/live | tee out/m24/results/reference.log
           python3 "$M23/compare.py" out/m24/results/live | tee out/m24/results/geometry.log
+      - name: Build the i486 CD executable
+        if: inputs.visible_images
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/work" -w /work "$BUILDER" \
+            bash experiments/i486/rust-renderer/m27/build-tuned.sh --reading \
+            2>&1 | tee "$OUTPUT/results/reading-build.log"
+          mkdir -p out/i486-cd
+          install -m 755 out/m35/stele-bitmap out/i486-cd/weststar
+          (
+            cd out/i486-cd
+            sha256sum weststar > SHA256SUMS
+            printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT
+          )
+      - name: Smoke test the i486 CD executable
+        if: inputs.visible_images
+        run: |
+          set -o pipefail
+          xvfb-run -a -s '-screen 0 800x480x24 -noreset' python3 \
+            experiments/i486/rust-renderer/m41/test-damage.py \
+            out/i486-cd/weststar "$OUTPUT/results/reading-damage" \
+            | tee "$OUTPUT/results/reading-damage.log"
+      - uses: actions/upload-artifact@v4
+        if: inputs.visible_images
+        with:
+          name: weststar-i486-cd
+          path: out/i486-cd/
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -46,6 +46,12 @@ In the pinned builder, prepare the `--m25` build first, then run
 The resulting executable is `out/m35/stele-bitmap`. On the comparison CD,
 run `/bounds42/weststar` for M42 or `/damage41/weststar` for M41.
 
+The M25 Actions workflow also runs the reading build and uploads its
+`weststar` executable as `weststar-i486-cd`, with `SOURCE_COMMIT` and
+`SHA256SUMS`. For a CI-backed disc, verify that manifest, package the
+downloaded executable, and compare the executable extracted from the
+finished disc with the artifact.
+
 ```sh
 xvfb-run -a -s '-screen 0 800x480x24 -noreset' python3 \
   experiments/i486/rust-renderer/m42/test-bounds.py \
