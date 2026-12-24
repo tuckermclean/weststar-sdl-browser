@@ -46,3 +46,8 @@ for run, ram, path in [("rebuild", "32", evidence / "32/serial.log"),
     check([r["action"] for r in trial],
           "first down1 down2 down3 down4 zoom address link back".split(), path.name)
     replay(path, trial)
+
+
+# Keep QEMU's guest clock and low-memory samples separate from the DX2 data.
+sys.stdout.flush()
+subprocess.run([sys.executable, str(root / "rust-renderer/m44/replay.py")], check=True)

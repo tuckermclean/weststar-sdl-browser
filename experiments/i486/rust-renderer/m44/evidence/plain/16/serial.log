@@ -1,0 +1,407 @@
+Linux version 6.12.80-weststar16 (weststar@i486) (gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 2026-01-01 00:00:00 UTC
+BIOS-provided physical RAM map:
+BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+BIOS-e820: [mem 0x0000000000100000-0x0000000000fdffff] usable
+BIOS-e820: [mem 0x0000000000fe0000-0x0000000000ffffff] reserved
+BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+Notice: NX (Execute Disable) protection missing in CPU!
+last_pfn = 0xfe0 max_arch_pfn = 0x100000
+x86/PAT: PAT support disabled because CONFIG_X86_PAT is disabled in the kernel.
+x86/PAT: Configuration [0-7]: WB  WT  UC- UC  WB  WT  UC- UC
+15MB LOWMEM available.
+  mapped low ram: 0 - 00fe0000
+  low ram: 0 - 00fe0000
+Zone ranges:
+  Normal   [mem 0x0000000000001000-0x0000000000fdffff]
+Movable zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000000001000-0x000000000009efff]
+  node   0: [mem 0x0000000000100000-0x0000000000fdffff]
+Initmem setup node 0 [mem 0x0000000000001000-0x0000000000fdffff]
+On node 0, zone Normal: 1 pages in unavailable ranges
+On node 0, zone Normal: 97 pages in unavailable ranges
+[mem 0x01000000-0xfffbffff] available for PCI devices
+clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645519600211568 ns
+Kernel command line: BOOT_IMAGE=/boot/linux root=/dev/sr0 rootfstype=iso9660 ro rootwait vga=788 video=s3fb:800x600-16@60 console=tty0 console=ttyS0,115200n8 panic=0 pata_legacy.all=1
+Unknown kernel command line parameters "vga=788", will be passed to user space.
+Dentry cache hash table entries: 2048 (order: 1, 8192 bytes, linear)
+Inode-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Built 1 zonelists, mobility grouping off.  Total pages: 3966
+mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+Checking if this processor honours the WP bit even in supervisor mode...Ok.
+SLUB: HWalign=32, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+NR_IRQS: 16, nr_irqs: 16, preallocated irqs: 16
+Console: colour dummy device 80x25
+printk: legacy console [tty0] enabled
+printk: legacy console [ttyS0] enabled
+Calibrating delay loop... 841.72 BogoMIPS (lpj=1683456)
+Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
+Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
+CPU: Intel 486 DX/4 (family: 0x4, model: 0x8, stepping: 0x0)
+x86/fpu: x87 FPU will use FSAVE
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Performance Events: no PMU driver, software events only.
+signal: max sigframe size: 928
+Memory: 11520K/15864K available (2085K kernel code, 311K rwdata, 480K rodata, 232K init, 112K bss, 4068K reserved, 0K cma-reserved)
+devtmpfs: initialized
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+futex hash table entries: 256 (order: 0, 3072 bytes, linear)
+NET: Registered PF_NETLINK/PF_ROUTE protocol family
+clocksource: pit: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1601818034827 ns
+PCI: PCI BIOS revision 2.10 entry at 0xfd1d9, last bus=0
+PCI: Using configuration type 1 for base access
+SCSI subsystem initialized
+PCI: Probing PCI hardware
+PCI host bridge to bus 0000:00
+pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+pci_bus 0000:00: root bus resource [mem 0x00000000-0xffffffff]
+pci_bus 0000:00: No busn resource found for root bus, will use [bus 00-ff]
+pci 0000:00:00.0: [8086:1237] type 00 class 0x060000 conventional PCI endpoint
+pci 0000:00:01.0: [8086:7000] type 00 class 0x060100 conventional PCI endpoint
+pci 0000:00:01.1: [8086:7010] type 00 class 0x010180 conventional PCI endpoint
+pci 0000:00:01.1: BAR 4 [io  0xc000-0xc00f]
+pci 0000:00:01.1: BAR 0 [io  0x01f0-0x01f7]: legacy IDE quirk
+pci 0000:00:01.1: BAR 1 [io  0x03f6]: legacy IDE quirk
+pci 0000:00:01.1: BAR 2 [io  0x0170-0x0177]: legacy IDE quirk
+pci 0000:00:01.1: BAR 3 [io  0x0376]: legacy IDE quirk
+pci 0000:00:01.3: [8086:7113] type 00 class 0x068000 conventional PCI endpoint
+pci 0000:00:01.3: quirk: [io  0x0600-0x063f] claimed by PIIX4 ACPI
+pci 0000:00:01.3: quirk: [io  0x0700-0x070f] claimed by PIIX4 SMB
+pci 0000:00:02.0: [1234:1111] type 00 class 0x030000 conventional PCI endpoint
+pci 0000:00:02.0: BAR 0 [mem 0xfd000000-0xfdffffff pref]
+pci 0000:00:02.0: BAR 2 [mem 0xfebf0000-0xfebf0fff]
+pci 0000:00:02.0: ROM [mem 0xfebe0000-0xfebeffff pref]
+pci 0000:00:02.0: Video device with shadowed ROM at [mem 0x000c0000-0x000dffff]
+pci_bus 0000:00: busn_res: [bus 00-ff] end is updated to 00
+pci 0000:00:01.0: PIIX/ICH IRQ router [8086:7000]
+pci 0000:00:02.0: vgaarb: setting as boot VGA device
+pci 0000:00:02.0: vgaarb: bridge control possible
+pci 0000:00:02.0: vgaarb: VGA device added: decodes=io+mem,owns=io+mem,locks=none
+vgaarb: loaded
+clocksource: Switched to clocksource pit
+NET: Registered PF_UNIX/PF_LOCAL protocol family
+pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+pci_bus 0000:00: resource 5 [mem 0x00000000-0xffffffff]
+pci 0000:00:01.0: PIIX3: Enabling Passive Release
+pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+pci 0000:00:01.0: Activating ISA DMA hang workarounds
+PCI: CLS 0 bytes, default 32
+platform rtc_cmos: registered platform RTC device (no PNP device found)
+workingset: timestamp_bits=30 max_order=12 bucket_order=0
+Block layer SCSI generic (bsg) driver version 0.4 loaded (major 254)
+io scheduler mq-deadline registered
+io scheduler kyber registered
+Serial: 8250/16550 driver, 1 ports, IRQ sharing disabled
+serial8250: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+scsi host0: ata_piix
+scsi host1: ata_piix
+ata1: PATA max MWDMA2 cmd 0x1f0 ctl 0x3f6 bmdma 0xc000 irq 14 lpm-pol 0
+ata2: PATA max MWDMA2 cmd 0x170 ctl 0x376 bmdma 0xc008 irq 15 lpm-pol 0
+PDC20230-C/20630 VLB ATA controller detected.
+serio: i8042 KBD port at 0x60,0x64 irq 1
+serio: i8042 AUX port at 0x60,0x64 irq 12
+mousedev: PS/2 mouse device common for all mice
+vesafb: mode is 800x600x16, linelength=1600, pages=16
+vesafb: scrolling: redraw
+vesafb: Truecolor: size=0:5:6:5, shift=0:11:5:0
+vesafb: framebuffer at 0xfd000000, mapped to 0x(ptrval), using 1875k, total 16384k
+input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input0
+Console: switching to colour frame buffer device 100x37
+fb0: VESA VGA frame buffer device
+sched_clock: Marking stable (207035868, 0)->(208000000, -964132)
+ata2: found unknown device (class 0)
+ata2.00: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100
+scsi 1:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 5
+sr 1:0:0:0: [sr0] scsi3-mmc drive: 4x/4x cd/rw xa/form2 tray
+cdrom: Uniform CD-ROM driver Revision: 3.20
+input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input2
+VFS: Mounted root (iso9660 filesystem) readonly on device 11:0.
+devtmpfs: mounted
+Freeing unused kernel image (initmem) memory: 232K
+Write protecting kernel text and read-only data: 2568k
+Run /sbin/init as init process
+M44_INIT
+Linux (none) 6.12.80-weststar16 #1 2026-01-01 00:00:00 UTC i486
+MemTotal: 12028 kB
+MemFree: 9276 kB
+MemAvailable: 8900 kB
+0 VESA VGA
+800,600
+16
+M44_X
+M44_BROWSER
+M44_PIDS weststar=34 Xfbdev=33
+M33 MEMORY available_kib=7088 budget=513024 rows=0 back=0 evicted=0
+M13 DOCUMENT file:///weststar/corpus/wikipedia-486/index.html bytes=221956
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-00.css 55352
+M19 CSS ACCEPT cumulative=55352 budget=4194304
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-01.css 6125
+M19 CSS ACCEPT cumulative=61477 budget=4194304
+M14 CSS sheets=9 attempts=2
+M20 CSS rules=524 retained=338 reused=0 pruning=1
+M27 PROFILE html_and_sheets_us=168706
+M27 PROFILE cascade_us=252740 layout_us=302920
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 plan reuse=1 spans=2 local=6 global=0
+M15 span 1417 1466
+M15 span 32 119
+M13 OPEN 800x434
+M14 OPEN_US 736467
+M29 PAINT_BEGIN y=0 geometry=800x434
+M18 FIRST_PRESENT_US 1011890 rows=128
+M15 PROFILE scroll=0 rows=434 passes=4 prep_us=259 setup_us=75364 raster_us=303677 pack_us=1206 cleanup_us=829
+M14 SCROLL y=0 rows=434 us=438511
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=0 shift=0 us=1036
+M28 PRESENT bands=4
+M18 FINAL_PRESENT_US 1240138
+M33 MEMORY available_kib=1380 budget=0 rows=0 back=0 evicted=0
+M13 IMAGE file:///weststar/corpus/wikipedia-486/asset-972126102121bf2ded8a.png 250x110 110000
+M13 IMAGE file:///weststar/corpus/wikipedia-486/asset-80684619fe0c8410ba2a.jpg 250x187 187000
+M15 plan reuse=1 spans=2 local=6 global=0
+M15 span 1418 1467
+M15 span 32 119
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=128
+M15 PROFILE scroll=0 rows=434 passes=4 prep_us=244 setup_us=10563 raster_us=288410 pack_us=1207 cleanup_us=691
+M14 SCROLL y=0 rows=434 us=310290
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=30802
+M28 SCROLL_PRESENT y=0 us=370857
+M30 IMAGE_LAYOUT
+M13 IMAGE file:///weststar/corpus/wikipedia-486/asset-3bba6ec0341019480be0.png 135x155 83700
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=0 rows=178 passes=2 prep_us=255 setup_us=16283 raster_us=146472 pack_us=1502 cleanup_us=463
+M41 DAMAGE pixels=33767 rows=134 rects=6
+M28 IMAGE_DAMAGE rows=134
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=0 rows=256 passes=2 prep_us=262 setup_us=3632 raster_us=245635 pack_us=2174 cleanup_us=486
+M41 DAMAGE pixels=9722 rows=124 rects=130
+M28 IMAGE_DAMAGE rows=124
+M21 SVG IMAGE file:///weststar/corpus/wikipedia-486/asset-c0ae4f598074ae9b13c0.svg 20x20 bytes=1600
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=0 rows=128 passes=1 prep_us=256 setup_us=9318 raster_us=193873 pack_us=1061 cleanup_us=346
+M41 DAMAGE pixels=103 rows=18 rects=20
+M28 IMAGE_DAMAGE rows=18
+M21 SVG IMAGE file:///weststar/corpus/wikipedia-486/asset-6b2ae95e88a82be06108.svg 5x13 bytes=260
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=0 rows=434 passes=4 prep_us=182 setup_us=26043 raster_us=322629 pack_us=3044 cleanup_us=765
+M41 DAMAGE pixels=0 rows=0 rects=0
+M28 IMAGE_DAMAGE rows=0
+M21 SVG IMAGE asset-c989c591b888781ee3bf.svg 50x50 bytes=10000
+M21 SVG IMAGE asset-d0b9c6e983d71f5c033b.svg 25x25 bytes=2500
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 624 kB
+MemAvailable: 372 kB
+Name: weststar
+VmHWM: 8080 kB
+VmRSS: 7420 kB
+RssAnon: 7228 kB
+RssFile: 192 kB
+M44_FAULTS pid=34 minor=9848 major=2350
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1024 kB
+RssAnon: 1020 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=767 major=106
+M44_END_SAMPLE
+random: crng init done
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 584 kB
+MemAvailable: 296 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7744 kB
+RssAnon: 7272 kB
+RssFile: 472 kB
+M44_FAULTS pid=34 minor=11565 major=9549
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1024 kB
+RssAnon: 1020 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=772 major=142
+M44_END_SAMPLE
+M15 plan reuse=1 spans=2 local=6 global=0
+M15 span 1418 1467
+M15 span 32 119
+M29 PAINT_BEGIN y=0 geometry=800x434
+M14 SCROLL y=0 rows=434 us=2938
+M29 PAINT_INTERRUPTED y=0
+M30 IMAGE_LAYOUT
+M29 PAINT_BEGIN y=480 geometry=800x434
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 632 kB
+MemAvailable: 420 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7476 kB
+RssAnon: 7056 kB
+RssFile: 420 kB
+M44_FAULTS pid=34 minor=13277 major=16092
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1024 kB
+RssAnon: 1020 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=774 major=152
+M44_END_SAMPLE
+M33 BAND_READY y=480 top=0 rows=128
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 756 kB
+MemAvailable: 536 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7612 kB
+RssAnon: 7080 kB
+RssFile: 532 kB
+M44_FAULTS pid=34 minor=14844 major=21227
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1024 kB
+RssAnon: 1020 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=774 major=152
+M44_END_SAMPLE
+M15 PROFILE scroll=480 rows=434 passes=4 prep_us=342 setup_us=25104 raster_us=10267347 pack_us=1831 cleanup_us=3529
+M14 SCROLL y=480 rows=434 us=10314489
+M13 PAINT scroll=480
+M33 FRAME y=480 upload_rows=434 shift=0 us=47732
+M28 SCROLL_PRESENT y=480 us=10385843
+M29 PAINT_BEGIN y=960 geometry=800x434
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 652 kB
+MemAvailable: 440 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7384 kB
+RssAnon: 7108 kB
+RssFile: 276 kB
+M44_FAULTS pid=34 minor=16501 major=26209
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1032 kB
+RssAnon: 1028 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=798 major=169
+M44_END_SAMPLE
+M33 BAND_READY y=960 top=0 rows=128
+M15 PROFILE scroll=960 rows=434 passes=4 prep_us=482 setup_us=28960 raster_us=8402083 pack_us=1760 cleanup_us=2913
+M14 SCROLL y=960 rows=434 us=8453469
+M13 PAINT scroll=960
+M33 FRAME y=960 upload_rows=434 shift=0 us=41931
+M28 SCROLL_PRESENT y=960 us=8531304
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 688 kB
+MemAvailable: 676 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7384 kB
+RssAnon: 6732 kB
+RssFile: 652 kB
+M44_FAULTS pid=34 minor=18315 major=31307
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1032 kB
+RssAnon: 1028 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=805 major=178
+M44_END_SAMPLE
+M29 PAINT_BEGIN y=1440 geometry=800x434
+M33 BAND_READY y=1440 top=0 rows=128
+M15 PROFILE scroll=1440 rows=434 passes=4 prep_us=341 setup_us=27301 raster_us=4399867 pack_us=2610 cleanup_us=2239
+M14 SCROLL y=1440 rows=434 us=4454677
+M13 PAINT scroll=1440
+M33 FRAME y=1440 upload_rows=434 shift=0 us=42351
+M28 SCROLL_PRESENT y=1440 us=4524851
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 556 kB
+MemAvailable: 536 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7536 kB
+RssAnon: 6748 kB
+RssFile: 788 kB
+M44_FAULTS pid=34 minor=20114 major=35798
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1032 kB
+RssAnon: 1028 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=811 major=197
+M44_END_SAMPLE
+M29 PAINT_BEGIN y=1920 geometry=800x434
+M33 BAND_READY y=1920 top=0 rows=128
+M15 PROFILE scroll=1920 rows=434 passes=4 prep_us=357 setup_us=25365 raster_us=1666954 pack_us=2335 cleanup_us=2407
+M14 SCROLL y=1920 rows=434 us=1718884
+M13 PAINT scroll=1920
+M33 FRAME y=1920 upload_rows=434 shift=0 us=36232
+M28 SCROLL_PRESENT y=1920 us=1786818
+M34 ASSET_REUSE kind=1 bytes=55352
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-00.css 55352
+M19 CSS ACCEPT cumulative=55352 budget=4194304
+M34 ASSET_REUSE kind=1 bytes=6125
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-01.css 6125
+M19 CSS ACCEPT cumulative=61477 budget=4194304
+M14 CSS sheets=9 attempts=2
+M20 CSS rules=531 retained=344 reused=0 pruning=1
+M27 PROFILE cascade_us=245564 layout_us=283776
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 plan reuse=1 spans=2 local=6 global=0
+M15 span 2327 2380
+M15 span 44 144
+M13 OPEN 800x434
+M14 OPEN_US 676451
+M29 PAINT_BEGIN y=3681 geometry=800x434
+M33 BAND_READY y=3681 top=0 rows=128
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 556 kB
+MemAvailable: 384 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7460 kB
+RssAnon: 7168 kB
+RssFile: 292 kB
+M44_FAULTS pid=34 minor=23098 major=39435
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1032 kB
+RssAnon: 1028 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=850 major=296
+M44_END_SAMPLE
+M15 PROFILE scroll=3681 rows=434 passes=4 prep_us=238 setup_us=67743 raster_us=1944412 pack_us=2448 cleanup_us=8560
+M14 SCROLL y=3681 rows=434 us=2049258
+M13 PAINT scroll=3681
+M33 FRAME y=3681 upload_rows=434 shift=0 us=58126
+M28 SCROLL_PRESENT y=3681 us=2894751
+M44_SAMPLE
+MemTotal: 12028 kB
+MemFree: 560 kB
+MemAvailable: 528 kB
+Name: weststar
+VmHWM: 8108 kB
+VmRSS: 7560 kB
+RssAnon: 6764 kB
+RssFile: 796 kB
+M44_FAULTS pid=34 minor=23430 major=39632
+Name: Xfbdev
+VmHWM: 1824 kB
+VmRSS: 1032 kB
+RssAnon: 1028 kB
+RssFile: 4 kB
+M44_FAULTS pid=33 minor=865 major=333
+M44_END_SAMPLE

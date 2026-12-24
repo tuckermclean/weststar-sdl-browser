@@ -1,0 +1,2 @@
+   text	   data	    bss	    dec	    hex	filename
+2291287	 887116	1253376	4431779	 439fa3	vmlinux

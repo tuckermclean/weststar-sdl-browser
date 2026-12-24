@@ -15,8 +15,9 @@ a cold boot at **16 MiB**. The **[loader](evidence/16/boot-20448.png)** ran,
 then the guest returned to [POST showing 16,384 KiB](evidence/16/boot-30948.png).
 The guest produced zero serial bytes through 180,948 emulated ms and stayed at
 the [BIOS prompt](evidence/16/boot-timeout.png). The failure precedes the
-browser. The boot experiment does not determine the root cause. A reduced
-kernel would need its own build, CD identity and test results.
+browser. [M44](../m44/README.md) inspects the original header and boots a
+separate reduced-kernel CD at 16 MiB on QEMU. The following measurements
+remain the original 86Box controls.
 
 **32 MiB is the lowest verified configuration here.** Same DX2-66, S3
 Trio64V2/DX, 800×600 RGB565, 800×434 document viewport, no swap, stock

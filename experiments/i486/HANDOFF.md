@@ -8,7 +8,16 @@ page's CSS, text, images and controls intact. A fast screenshot that leaves the
 user waiting to type, scroll, zoom or go Back fails that goal.
 
 **Start from `i486-experimental-baseline`.** A tag checkout is detached.
-For ongoing work branch from it or use the published experiment branch.
+Create a working branch from the tag. Check that `rust-renderer/m44` is
+present under `experiments/i486`. A clone that cached the M43 tag can
+compare it with `git ls-remote --tags origin 'i486-experimental-baseline*'`
+and fetch the updated tag into a new branch without overwriting local tags.
+
+```sh
+git fetch origin refs/tags/i486-experimental-baseline
+git switch -c my-i486-work FETCH_HEAD
+```
+
 The top-level SDL instructions describe the parent project. Older milestone
 READMEs describe the browser at that milestone. For conflicts use M43's
 build and the code it assembles, then the recorded measurements.
@@ -16,7 +25,9 @@ build and the code it assembles, then the recorded measurements.
 1. Run `python3 experiments/i486/replay-baseline.py` from the repository root.
    Python 3 alone can reparse the serial traces, reproduce the archived JSON
    byte for byte and check 27 navigation and memory observations. This
-   exercises the profiler on recorded data. Live execution needs the inputs below.
+   exercises the profiler on recorded data. It also checks the four M44
+   traces, guest timings, memory samples and frame hashes. Live execution
+   needs the inputs below.
 2. Read [the decisions and dead ends](DECISIONS.md), then the
    [source map and integration plan](INTEGRATION.md). Follow milestone links
    for individual fixes. The numbers refer to experiment directories, not releases.
@@ -25,6 +36,9 @@ build and the code it assembles, then the recorded measurements.
    and [the regression script](rust-renderer/m43/regressions.sh) for the
    current automated coverage. No earlier chat, working directory or comparison
    CD is needed to understand the work.
+4. Use [M44](rust-renderer/m44/README.md) for the 16 MiB boot, low-memory
+   measurements and live [Wikipedia with htop](rust-renderer/m44/evidence/monitor/16/wikipedia-htop.png).
+   It adds a separate boot path without changing the M42 browser.
 
 ## What is frozen
 
@@ -45,7 +59,7 @@ The [ISO digest](rust-renderer/m43/evidence/iso.sha256) applies to the
 normalized M43 disc only. The Actions workflow builds two discs and checks
 the extracted inputs. Earlier CDs and artifact names can select older zoom.
 
-**On the CD** run `/weststar/start` at the guest shell. It sets up fb0
+**On the M43 CD** run `/weststar/start` at the guest shell. It sets up fb0
 at 800×600, 16 bpp and Xfbdev on :0 when needed. An existing X session
 skips that setup. The final program is `/bounds42/weststar --x11 file:///weststar/index.html`.
 Use S3 Trio64V2/DX in the [saved 86Box configuration](rust-renderer/m43/86box.cfg).
@@ -71,7 +85,7 @@ the test environment. Network access uses `--trusted-network`. Use disposable
 credentials on loopback for form tests. Treat this as a static reader with
 partial standards coverage and no JS execution.
 
-## What a repeat should look like
+## M43 on the DX2-66
 
 86Box held clock, interpreted DX2-66, 800×600 RGB565, 800×434 content, swap
 off, M15 profiling. The original rebuild and two clean checkout runs used
@@ -94,11 +108,32 @@ follows its file link and goes Back. The 2.045 s rebuild Back includes
 reconstruction after the preview appears. The trace also records the
 instant preview. This measures a different page from Wikipedia.
 
-**16 MiB is still open.** Two cold boots reset after the loader and before
-a shell or serial output. [See POST and the timeout](rust-renderer/m43/evidence/16/).
-32 MiB is the lowest booted configuration demonstrated on this CD.
-A smaller kernel is a separate experiment. Record its own ISO and rerun the
-same boot sequence before attributing a memory failure to the browser.
+The [M43 16 MiB boots](rust-renderer/m43/evidence/16/) reset after the
+loader, before serial output. The lowest demonstrated configuration for
+this disc on the DX2-66 is 32 MiB. The previous handoff is preserved at
+[`98b3eb13`](https://github.com/tuckermclean/weststar-sdl-browser/tree/98b3eb13dcd7d11615818d81418cbe9c6a4543a7).
+
+## M44 on QEMU's 486 CPU
+
+The [boot headers](rust-renderer/m44/evidence/headers.txt) put the original
+kernel's minimum initialization address at 16 MiB. M44 starts at 1 MiB,
+mounts the CD directly and opens the frozen i486 article automatically.
+The [plain CD](rust-renderer/m44/evidence/plain/payload.sha256) uses the
+same Weststar bytes and article with no swap. QEMU TCG with standard VGA
+completed the article, four Page Downs and 125% zoom at both 16 and 32 MiB.
+All six corresponding frames matched. The S3 and DX2-66 path remains untested
+with this kernel. Use M43 for held-clock timing comparisons.
+
+| Plain M44 run | First band / full frame (s) | First Page Down (s) | Highest sampled browser VmHWM / lowest MemAvailable (KiB) | Last sampled browser major faults |
+|---|---:|---:|---:|---:|
+| [16 MiB](rust-renderer/m44/evidence/plain/16/serial.log) | 1.012 / 1.240 | 10.386 | 8108 / 296 | 39632 |
+| [32 MiB](rust-renderer/m44/evidence/plain/32/serial.log) | 0.801 / 0.946 | 0.154 | 11220 / 14756 | 46 |
+
+The [monitor CD](rust-renderer/m44/evidence/monitor/stats.sha256) recorded
+a separate navigation. Its 16 MiB screenshot shows 1.521 s to first band
+and 1.879 s to first full frame. Images may arrive later. Use the
+[per-run timings](rust-renderer/m44/evidence/timings.csv) to identify the
+disc and memory size. These are individual guest measurements.
 
 ## Where to resume
 

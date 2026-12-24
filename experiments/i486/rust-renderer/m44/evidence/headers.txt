@@ -1,0 +1,3 @@
+stock.bzImage: file=4227584 relocatable=1 pref_address=0x1000000 init_size=0x9ce000 end=0x19ce000
+kernel/bzImage: file=1319424 relocatable=0 pref_address=0x100000 init_size=0x43d000 end=0x53d000
+stock initrd bytes: 1140347

@@ -157,3 +157,25 @@ pairs matched. A per-pixel scan of the entire window before painting would
 still cost a pass. First bound work cheaply, then compare while packing when
 the old view is trustworthy. Keep raster rows, uploaded pixels and visible
 latency as three separate measurements.
+
+## Lower resident memory can still mean more waiting
+
+[M43](rust-renderer/m43/README.md) could not start the browser at 16 MiB.
+The original kernel's lowest load address is the first byte beyond 16 MiB.
+[M44](rust-renderer/m44/README.md) kept the browser,
+document, images and viewport fixed while changing the boot environment.
+It removed the initrd and used a 1 MiB kernel base. The two M44 RAM sizes
+ran under the same QEMU configuration. Use M43 for the held-clock DX2 control.
+
+On the smaller guest, the peak sampled resident high-water mark fell while
+major faults rose from 46 to 39,632. The first Page Down took over ten
+seconds despite matching pixels. Linux can discard clean file-backed pages
+and fault them back in with swap disabled. Compare anonymous and file-backed
+RSS, faults, available memory and input latency together. The traces do
+not attribute every fault to a specific file or measure physical CD reads.
+
+Two st windows exhausted the 16 MiB guest. The [diagnostic build](rust-renderer/m44/monitor-init)
+instead mirrors two virtual consoles at that size. It also changes memory
+and read-ahead settings after navigation. Keep the plain CD as the control
+for scroll tests. The diagnostic display covers one navigation and leaves
+the general page profiler open.

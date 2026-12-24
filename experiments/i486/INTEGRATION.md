@@ -37,6 +37,8 @@ The machine has no MMX or SSE. Keep the original compiler flags for parity.
 | Question | First place to look | Ownership and traps |
 |---|---|---|
 | Which sources get compiled? | [M43 wrapper](rust-renderer/m43/build.sh), [M23 base](rust-renderer/m23/build.sh), [M27 final assembly](rust-renderer/m27/build-tuned.sh) | M23 --m25 prepares the base. M27 --reading adds the incremental and reading edits through M42. Read actual patch order. The directory m35 names the output family across later revisions. |
+| Which boot environment? | [M43 control](rust-renderer/m43/README.md), [M44 kernel](rust-renderer/m44/kernel.sh), [CD](rust-renderer/m44/disc.sh), [init](rust-renderer/m44/init) | M43 starts at a shell. M44 boots the article from a read-only CD. Check kernel headers, payload hashes, RAM and emulator before comparing. |
+| Where do the live counters come from? | [monitor startup](rust-renderer/m44/monitor-init), [timing parser](rust-renderer/m44/stats), [console mirror](rust-renderer/m44/monitor-vt.c) | The diagnostic CD reads the first navigation's M27 and M18 events. The plain CD samples memory and faults without the display. |
 | Who owns a page? | [M13 ABI](rust-renderer/m13/README.md), [M14 session](rust-renderer/m14/session.rs), generated engine.c | One live C document owns styles, layout and paint state. Rust owns requests, decoded data, session and window. Audit callback lifetimes, copied bytes, release paths, failure and cancellation before adding tabs or threads. |
 | Where is X11 behavior? | [shell assembly](rust-renderer/m28/patch-shell.py), [loop](rust-renderer/m28/x11-loop.rs), [input](rust-renderer/m28/x11-input.rs), [bands](rust-renderer/m28/x11-bands.rs) | Follow the address editor, navigation guard, status, pixmap, packing and input thread. Keep engine access serialized. Resize invalidates old coordinate systems. |
 | Controls and navigation | [forms](rust-renderer/m28/x11-forms.rs), [scrollbars](rust-renderer/m28/x11-scrollbars.rs), [history](rust-renderer/m28/history-resources.rs), [lookahead](rust-renderer/m28/css-lookahead.rs) | Hit testing and focus belong to a committed document. Check redirects, failed submits, history state and cacheability before reusing resources. |
@@ -92,6 +94,11 @@ The machine has no MMX or SSE. Keep the original compiler flags for parity.
   The older M42 paired test needs M41 as a second binary. The
   [CD gate](rust-renderer/m43/regressions.sh) also supports candidate-only
   coverage. Save the first mismatching row, inputs, scroll, scale and mode.
+* **Low memory** — compare [M44's plain runs](rust-renderer/m44/README.md#verification)
+  at 16 and 32 MiB. Check the six settled frames, the Weststar PID's
+  major faults and VmHWM, minimum MemAvailable and each input delay.
+  Use [the diagnostic run](rust-renderer/m44/README.md#screenshot-cd)
+  separately. QEMU timings cannot be converted to DX2-66 seconds.
 * **Period hardware** — follow [M43 guest reproduction](rust-renderer/m43/README.md#guest-reproduction)
   for actual guest timing, 32 and 64 MiB. Keep the 16 MiB failure control
   for boot changes. Test both a real low-memory boot and controlled cache

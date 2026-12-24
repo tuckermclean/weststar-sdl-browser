@@ -7,7 +7,29 @@ automatically. Leave the disc mounted. Page Down scrolls. Ctrl+Plus zooms.
 There is no swap, network, hard disk dependency, initrd or installation step.
 Use this for trusted local content only.
 
-## Why the previous disc reset
+## Archived evidence
+
+Run `python3 experiments/i486/replay-baseline.py` from the repository root.
+The offline check includes the M43 reference and all four M44 runs.
+It checks the saved measurements and frames without launching an emulator.
+
+| Run | Boot media | 16 MiB | 32 MiB |
+|---|---|---|---|
+| [Plain](https://github.com/tuckermclean/weststar-sdl-browser/actions/runs/51674349986) | [Hashes](evidence/plain/payload.sha256) | [Trace](evidence/plain/16/serial.log) · [Frames](evidence/plain/16/) | [Trace](evidence/plain/32/serial.log) · [Frames](evidence/plain/32/) |
+| [Monitor](https://github.com/tuckermclean/weststar-sdl-browser/actions/runs/51675610837) | [Hashes](evidence/monitor/stats.sha256) | [Trace](evidence/monitor/16/serial.log) · [Screen](evidence/monitor/16/wikipedia-htop.png) | [Trace](evidence/monitor/32/serial.log) · [Screen](evidence/monitor/32/wikipedia-htop.png) |
+
+[Kernel build](https://github.com/tuckermclean/weststar-sdl-browser/actions/runs/51673882908)
+· [config](evidence/kernel/linux.config) · [headers](evidence/headers.txt)
+· [guest microseconds](evidence/timings.csv) · [frame digests](evidence/frames.sha256)
+
+The logs use LF and omit trailing whitespace. The PNGs retain the original
+capture bytes. The ISO hashes identify these two runs. Compare kernel,
+browser and corpus digests separately when rebuilding. The CD images and
+replay inputs stay outside Git. The three M44 workflows live under
+[.github/workflows](../../../../.github/workflows/). Their push triggers
+target `experiment/i486-16m`.
+
+## The 16 MiB boot constraint
 
 The original Monolith v0.2.0-alpha2 Linux 6.12.80 image specifies 0x1000000
 as its physical base. In Linux's [32-bit compressed startup](https://github.com/gregkh/linux/blob/v6.12.80/arch/x86/boot/compressed/head_32.S)
@@ -73,6 +95,8 @@ guest low memory reserve to 160 KiB and CD read-ahead to 16 KiB after
 loading the page. The 32 MiB diagnostic boot uses two st windows instead.
 Neither mode modifies the browser. The controls have no monitor panels.
 
+![QEMU 486 with 16 MiB, the replayed article, htop and guest timers](evidence/monitor/16/wikipedia-htop.png)
+
 ## 86Box
 
 Use the M43 HOT-433A machine, 486DX2-66, 16384 KiB, S3 Trio64V2/DX PCI,
@@ -104,13 +128,13 @@ qemu-system-i386 -machine pc,accel=tcg -cpu 486 -m 16 -vga std \
 
 To verify the measured build, compare the SHA-256 digests of the ISO,
 kernel and browser with the evidence. To rebuild, use a fresh checkout of
-[the experiment](https://github.com/tuckermclean/weststar-sdl-browser/tree/experiment/i486-16m)
+`i486-experimental-baseline`
 on x86-64 Ubuntu 24.04. The three M44 workflows under .github/workflows
 list the exact packages, commands, dependencies and test steps.
 
 * `kernel.sh` verifies the kernel.org 6.12.80 tarball by SHA-512 and builds
   an i386 tinyconfig derivative. The resulting bzImage is a BIOS PC kernel
-  with no module loader. Its full config is in the build output.
+  with no module loader. Its full config is archived above.
 * `disc.sh` expects out/kernel from that build, out/cd from
   [the M43 CD build](https://github.com/tuckermclean/weststar-sdl-browser/actions/runs/51665229895)
   and out/inputs with the [M12 guest.ext2](https://github.com/tuckermclean/weststar-sdl-browser/actions/runs/50819844134)
