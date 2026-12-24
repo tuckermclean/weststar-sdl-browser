@@ -117,7 +117,7 @@ def benchmark(emulator, binary, evidence):
     e.call('quit')
 
 
-def main():
+def main(benchmark=benchmark):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('trial')
