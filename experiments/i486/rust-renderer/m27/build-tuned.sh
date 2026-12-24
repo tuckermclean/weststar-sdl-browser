@@ -58,6 +58,7 @@ if $reading; then
     python3 experiments/i486/rust-renderer/m39/patch-inset.py "$p/paint-profile.c"
     python3 experiments/i486/rust-renderer/m41/patch.py engine "$p/engine.c"
     python3 experiments/i486/rust-renderer/m41/patch.py css "$p/css-generated.c"
+    python3 experiments/i486/rust-renderer/m42/patch.py engine "$p/engine.c"
     "$cc" "${flags[@]}" -Os "${inc[@]}" -c "$p/css_media.c" -o "$p/css_media.o"
     "$ar" rcs "$p/browser-doc.a" "$p/css_media.o"
 fi
@@ -129,6 +130,7 @@ if [[ $p == out/m28 || $reading == true ]]; then
         python3 "$root/$reading_sources/patch-shell.py" src/bin/m13.rs
         python3 "$root/experiments/i486/rust-renderer/m37/patch-interaction.py" shell src/bin/m13.rs
         python3 "$root/experiments/i486/rust-renderer/m41/patch.py" shell src/bin/m13.rs
+        python3 "$root/experiments/i486/rust-renderer/m42/patch.py" shell src/bin/m13.rs
     fi
     cargo clean -p protolith --release --offline --locked --config vendor/cargo-config.toml \
         --target targets/i486-monolith-linux-musl.json -Zjson-target-spec
