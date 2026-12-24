@@ -79,6 +79,7 @@ if [[ $p != out/m27-tuned ]]; then
         python3 "$reading_sources/patch-graphics.py" "$p/gfx-raster.c" "$p/gfx-context.c" \
             "$p/svg-static.c" "$p/pattern.c"
         python3 experiments/i486/rust-renderer/m39/patch-inset.py --pattern "$p/pattern.c"
+        python3 experiments/i486/rust-renderer/m40/patch-gradient.py "$p/gfx-context.c"
         for source in gfx-context gfx-raster; do
             "$cc" "${flags[@]}" -Os -Isrc/gfx -c "$p/$source.c" -o "$p/$source.o"
         done
