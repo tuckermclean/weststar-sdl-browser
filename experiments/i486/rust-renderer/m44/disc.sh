@@ -30,6 +30,8 @@ for name in ('stock.bzImage','kernel/bzImage'):
 print('stock initrd bytes:',Path('stock.initrd').stat().st_size)
 PY
 unsquashfs -no-progress -d mono base.sqfs
+find mono -type f \( -name htop -o -name st -o -name st-256color -o -name xterm -o -name "libncurses*.so*" \) -exec file {} \; | tee evidence/terminals.txt
+cp mono/usr/share/fonts/terminus/fonts.dir evidence/fonts.txt
 for name in busybox Xfbdev; do
     src=$(find mono -type f -name "$name" -print -quit)
     echo "$name from $src"
