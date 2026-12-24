@@ -1,0 +1,18 @@
+Machine {'ok': True, 'protocol': 1, 'version': '7.0', 'machine': 'hot433a', 'machine_name': '[UMC 8881] Shuttle HOT-433A', 'cpu_family': 'i486DX2', 'cpu': '66', 'cpu_hz': 66666666, 'mem_kb': 16384, 'video': 's3_trio64v2dx_pci', 'sound': 'none', 'hdd': [], 'floppy': [], 'cdrom': [{'drive': 0, 'file': '/benchmark/baseline43/verify-a.iso'}], 'serial': [{'port': 1, 'device': 'automation', 'baud': 1200, 'data_bits': 5, 'parity': 0, 'stop_bits': 1, 'pos': 0, 'oldest': 0, 'last_ms': 0, 'pending': 0, 'dtr': 0, 'rts': 0, 'break': 0, 'cts': 1, 'dsr': 1, 'dcd': 1, 'ri': 0}, {'port': 2, 'device': 'none'}], 'hard_resets': 1, 'soft_resets': 0, 'last_reset_ms': 0, 'speed_percent': -1, 'ms': 0, 'frames': 0, 'held': True, 'paused': True, 'w': 0, 'h': 0}
+
+serial bytes 0
+Traceback (most recent call last):
+  File "/benchmark/baseline43/guest-486.py", line 65, in <module>
+    driver['main'](check)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "/benchmark/baseline43/runner.py", line 150, in main
+    benchmark(Emulator(stream), args.binary, evidence)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/benchmark/baseline43/guest-486.py", line 28, in check
+    booted = boot(e, evidence)
+  File "/benchmark/baseline43/guest-486.py", line 20, in boot
+    return e.wait('press Enter for a shell', 0, 150000)
+           ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/benchmark/baseline43/runner.py", line 39, in wait
+    raise RuntimeError((marker, result))
+RuntimeError: ('press Enter for a shell', {'ok': True, 'ms': 180948, 'frames': 10943, 'held': True, 'matched': False, 'next': 0})

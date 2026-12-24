@@ -1,0 +1,317 @@
+Machine {'ok': True, 'protocol': 1, 'version': '7.0', 'machine': 'hot433a', 'machine_name': '[UMC 8881] Shuttle HOT-433A', 'cpu_family': 'i486DX2', 'cpu': '66', 'cpu_hz': 66666666, 'mem_kb': 32768, 'video': 's3_trio64v2dx_pci', 'sound': 'none', 'hdd': [], 'floppy': [], 'cdrom': [{'drive': 0, 'file': '/benchmark/baseline43/verify-a.iso'}], 'serial': [{'port': 1, 'device': 'automation', 'baud': 1200, 'data_bits': 5, 'parity': 0, 'stop_bits': 1, 'pos': 0, 'oldest': 0, 'last_ms': 0, 'pending': 0, 'dtr': 0, 'rts': 0, 'break': 0, 'cts': 1, 'dsr': 1, 'dcd': 1, 'ri': 0}, {'port': 2, 'device': 'none'}], 'hard_resets': 1, 'soft_resets': 0, 'last_reset_ms': 0, 'speed_percent': -1, 'ms': 0, 'frames': 0, 'held': True, 'paused': True, 'w': 0, 'h': 0}
+Shell {'ok': True, 'ms': 77968, 'frames': 4773, 'held': True, 'matched': True, 'at': 169, 'next': 193}
+Result first 34543
+swapoff -a; cat /proc/swaps >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0
+export DISPLAY=:0
+M15_PROFILE=1 /weststar/start file:///weststar/corpus/wikipedia-486/index.html >/dev/ttyS0 2>&1 &
+persist: none (see monolith help persist)
+
+SSH server (dropbear) is installed but not running.
+Start it with:  dropbear        # listen on port 22 (root has no password)
+
+pid=$!
+■ root@monolith / # swapoff -a; cat /proc/swaps >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0
+
+Filename				Type		Size		Used		Priority
+MemTotal:          23188 kB
+MemFree:             832 kB
+MemAvailable:      14484 kB
+Buffers:              16 kB
+Cached:            14656 kB
+■ root@monolith / # export DISPLAY=:0
+
+■ root@monolith / # M15_PROFILE=1 /weststar/start file:///weststar/corpus/wikipedia-486/index.html >/dev/ttyS0 2>&1 &
+
+[1] 210
+■ root@monolith / # pid=$!
+
+■ root@monolith / # M33 MEMORY available_kib=13340 budget=989184 rows=0 back=0 evicted=0
+M13 DOCUMENT file:///weststar/corpus/wikipedia-486/index.html bytes=221956
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-00.css 55352
+M19 CSS ACCEPT cumulative=55352 budget=4194304
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-01.css 6125
+M19 CSS ACCEPT cumulative=61477 budget=4194304
+M14 CSS sheets=9 attempts=2
+M20 CSS rules=524 retained=338 reused=0 pruning=1
+M27 PROFILE html_and_sheets_us=4487070
+M27 PROFILE cascade_us=5651648 layout_us=7312542
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 plan reuse=1 spans=2 local=6 global=0
+M15 span 1417 1466
+M15 span 32 119
+M13 OPEN 800x434
+M14 OPEN_US 17763181
+M29 PAINT_BEGIN y=0 geometry=800x434
+M18 FIRST_PRESENT_US 20726828 rows=128
+M15 PROFILE scroll=0 rows=434 passes=4 prep_us=157 setup_us=141570 raster_us=4516237 pack_us=91855 cleanup_us=9329
+M14 SCROLL y=0 rows=434 us=5401909
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=0 shift=0 us=2078
+M28 PRESENT bands=4
+M18 FINAL_PRESENT_US 24240106
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	    9252 kB
+VmRSS:	    8696 kB
+MemTotal:          23188 kB
+MemFree:            1008 kB
+MemAvailable:       7900 kB
+Buffers:              16 kB
+Cached:             8136 kB
+M35_BENCH_DONE
+
+Result down1 5818 ■ root@monolith / # M29 PAINT_BEGIN y=480 geometry=800x434
+M33 BAND_READY y=480 top=0 rows=128
+M15 PROFILE scroll=480 rows=434 passes=4 prep_us=321 setup_us=132844 raster_us=2765064 pack_us=89028 cleanup_us=7337
+M14 SCROLL y=480 rows=434 us=3004059
+M13 PAINT scroll=480
+M33 FRAME y=480 upload_rows=434 shift=0 us=507655
+M28 SCROLL_PRESENT y=480 us=3776682
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	    9252 kB
+VmRSS:	    8472 kB
+MemTotal:          23188 kB
+MemFree:             896 kB
+MemAvailable:       7480 kB
+Buffers:              16 kB
+Cached:             7824 kB
+M35_BENCH_DONE
+Result down2 4269
+■ root@monolith / # M29 PAINT_BEGIN y=960 geometry=800x434
+M13 IMAGE file:///weststar/corpus/wikipedia-486/asset-972126102121bf2ded8a.png 250x110 110000
+M33 BAND_READY y=960 top=0 rows=128
+M15 PROFILE scroll=960 rows=434 passes=4 prep_us=314 setup_us=113596 raster_us=3244649 pack_us=88897 cleanup_us=7383
+M14 SCROLL y=960 rows=434 us=3459022
+M13 PAINT scroll=960
+M33 FRAME y=960 upload_rows=434 shift=0 us=502876
+M28 SCROLL_PRESENT y=960 us=4231433
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	    9252 kB
+VmRSS:	    8700 kB
+MemTotal:          23188 kB
+MemFree:             852 kB
+MemAvailable:       7208 kB
+Buffers:              16 kB
+Cached:             7596 kB
+M35_BENCH_DONE
+Result down3 3093
+M29 PAINT_BEGIN y=1440 geometry=800x434
+■ root@monolith / # M13 IMAGE file:///weststar/corpus/wikipedia-486/asset-80684619fe0c8410ba2a.jpg 250x187 187000
+M33 BAND_READY y=1440 top=0 rows=128
+M15 PROFILE scroll=1440 rows=434 passes=4 prep_us=222 setup_us=153145 raster_us=2057247 pack_us=86709 cleanup_us=9902
+M14 SCROLL y=1440 rows=434 us=2311364
+M13 PAINT scroll=1440
+M33 FRAME y=1440 upload_rows=434 shift=0 us=503449
+M28 SCROLL_PRESENT y=1440 us=3081968
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	    9264 kB
+VmRSS:	    8784 kB
+M21 SVG IMAGE file:///weststar/corpus/wikipedia-486/asset-6b2ae95e88a82be06108.svg 5x13 bytes=260
+MemTotal:          23188 kB
+MemFree:             820 kB
+MemAvailable:       7148 kB
+Buffers:              16 kB
+Cached:             7652 kB
+M35_BENCH_DONE
+Result down4 3123
+■ root@monolith / # M41 RASTER width=800 height=434 local=0
+M29 PAINT_BEGIN y=1920 geometry=800x434
+M33 BAND_READY y=1920 top=0 rows=128
+M15 PROFILE scroll=1920 rows=434 passes=4 prep_us=374 setup_us=117250 raster_us=1918568 pack_us=88949 cleanup_us=9389
+M14 SCROLL y=1920 rows=434 us=2139818
+M13 PAINT scroll=1920
+M33 FRAME y=1920 upload_rows=434 shift=0 us=511281
+M28 SCROLL_PRESENT y=1920 us=2913766
+M21 SVG IMAGE asset-c989c591b888781ee3bf.svg 50x50 bytes=10000
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	    9264 kB
+VmRSS:	    8736 kB
+MemTotal:          23188 kB
+MemFree:             720 kB
+MemAvailable:       7148 kB
+Buffers:              16 kB
+Cached:             7664 kB
+M35_BENCH_DONE
+
+Result zoom 24810 ■ root@monolith / # M21 SVG IMAGE asset-d0b9c6e983d71f5c033b.svg 25x25 bytes=2500
+M15 plan reuse=1 spans=2 local=6 global=0
+M15 span 1418 1467
+M15 span 32 119
+M29 PAINT_BEGIN y=1920 geometry=800x434
+M14 SCROLL y=1920 rows=434 us=1693
+M29 PAINT_INTERRUPTED y=1920
+M30 IMAGE_LAYOUT
+M34 ASSET_REUSE kind=1 bytes=55352
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-00.css 55352
+M19 CSS ACCEPT cumulative=55352 budget=4194304
+M34 ASSET_REUSE kind=1 bytes=6125
+M13 CSS file:///weststar/corpus/wikipedia-486/sheet-01.css 6125
+M19 CSS ACCEPT cumulative=61477 budget=4194304
+M14 CSS sheets=9 attempts=2
+M20 CSS rules=531 retained=344 reused=0 pruning=1
+M27 PROFILE cascade_us=5680118 layout_us=6558815
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 plan reuse=1 spans=2 local=6 global=0
+M15 span 2327 2380
+M15 span 44 144
+M13 OPEN 800x434
+M14 OPEN_US 14649633
+M29 PAINT_BEGIN y=3681 geometry=800x434
+M33 BAND_READY y=3681 top=0 rows=128
+M15 PROFILE scroll=3681 rows=434 passes=4 prep_us=155 setup_us=118942 raster_us=1675267 pack_us=86819 cleanup_us=7633
+M14 SCROLL y=3681 rows=434 us=1893471
+M13 PAINT scroll=3681
+M33 FRAME y=3681 upload_rows=434 shift=0 us=503872
+M28 SCROLL_PRESENT y=3681 us=17382666
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	    9264 kB
+VmRSS:	    8596 kB
+MemTotal:          23188 kB
+MemFree:            1352 kB
+MemAvailable:       7176 kB
+Buffers:              16 kB
+Cached:             7060 kB
+M35_BENCH_DONE
+
+Result address 4399 echo CnNvY2tldChTLDEsMSwwKSBvciBkaWUgJCE7CmNvbm5lY3QoUyxwYWNrKCd2JywxKS4iL3RtcC8uWDExLXVuaXgvWDBcMCIpIG9y >>/tmp/click.b64
+■ root@monolith / # echo CnNvY2tldChTLDEsMSwwKSBvciBkaWUgJCE7CmNvbm5lY3QoUyxwYWNrKCd2JywxKS4iL3RtcC8uWDExLXVuaXgvWDBcMCIpIG9y >>/tmp/click.b64
+
+■ root@monolith / # echo IGRpZSAkITsKc3ViIHJlY2VpdmUgewogICAgbXkgKCRuKT1AXzsKICAgIG15ICRkYXRhPSIiOwogICAgd2hpbGUobGVuZ3RoKCRk >>/tmp/click.b64
+
+■ root@monolith / # echo YXRhKTwkbil7CiAgICAgICAgc3lzcmVhZChTLCRkYXRhLCRuLWxlbmd0aCgkZGF0YSksbGVuZ3RoKCRkYXRhKSkgb3IgZGllICJz >>/tmp/click.b64
+
+■ root@monolith / # echo aG9ydCBYMTEgcmVwbHkiOwogICAgfQogICAgcmV0dXJuICRkYXRhOwp9CnN5c3dyaXRlKFMscGFjaygnQ0N2dnZ2dicsMTA4LDAs >>/tmp/click.b64
+
+■ root@monolith / # echo MTEsMCwwLDAsMCkpOwpteSAkaGVhZGVyPXJlY2VpdmUoOCk7CmRpZSAiWDExIGhhbmRzaGFrZSIgdW5sZXNzIG9yZCgkaGVhZGVy >>/tmp/click.b64
+
+■ root@monolith / # echo KT09MTsKcmVjZWl2ZSh1bnBhY2soJ3g2dicsJGhlYWRlcikqNCk7CnN5c3dyaXRlKFMscGFjaygnQ0N2dnYnLDk4LDAsNCw1LDAp >>/tmp/click.b64
+
+■ root@monolith / # echo LiJYVEVTVFwwXDBcMCIpOwpteSAkZXh0ZW5zaW9uPXJlY2VpdmUoMzIpOwpkaWUgIlhURVNUIHVuYXZhaWxhYmxlIiB1bmxlc3Mg >>/tmp/click.b64
+
+■ root@monolith / # echo b3JkKHN1YnN0cigkZXh0ZW5zaW9uLDgsMSkpOwpteSAkeHRlc3Q9b3JkKHN1YnN0cigkZXh0ZW5zaW9uLDksMSkpOwpmb3IgbXkg >>/tmp/click.b64
+
+■ root@monolith / # echo JHR5cGUgKDYsNCw1KXsKICAgIHN5c3dyaXRlKFMscGFjaygnQ0N2Q0N4MTh2dng4JywkeHRlc3QsMiw5LCR0eXBlLCR0eXBlPT02 >>/tmp/click.b64
+
+■ root@monolith / # echo PzA6MSw5MCwxMTApKTsKfQpzeXN3cml0ZShTLHBhY2soJ0NDdicsNDMsMCwxKSk7CmRpZSAiWFRFU1QgZmFpbGVkIiB1bmxlc3Mg >>/tmp/click.b64
+
+■ root@monolith / # echo b3JkKHJlY2VpdmUoMzIpKT09MTsK >>/tmp/click.b64
+
+■ root@monolith / # base64 -d /tmp/click.b64 >/tmp/click.pl
+
+■ root@monolith / # echo '<a href=file:///b.html style=display:block;width:700px;height:400px;background:blue>Test link</a>' >/a.html
+
+■ root@monolith / # echo '<h1>Linked page</h1>' >/b.html
+
+■ root@monolith / # M33 BACK_SAVE y=3681 bytes=694432
+M13 DOCUMENT file:///a.html bytes=98
+M14 CSS sheets=0 attempts=0
+M20 CSS rules=0 retained=0 reused=0 pruning=0
+M27 PROFILE html_and_sheets_us=15899
+M27 PROFILE cascade_us=411359 layout_us=3303
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 plan reuse=1 spans=0 local=0 global=0
+M13 OPEN 800x434
+M14 OPEN_US 535602
+M29 PAINT_BEGIN y=0 geometry=800x434
+M18 FIRST_PRESENT_US 1528901 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=153 setup_us=155370 raster_us=136196 pack_us=85769 cleanup_us=7936
+M14 SCROLL y=0 rows=434 us=1000081
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=0 shift=0 us=916
+M28 PRESENT bands=5
+M18 FINAL_PRESENT_US 2844395
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	   10140 kB
+VmRSS:	    7200 kB
+MemTotal:          23188 kB
+MemFree:            3488 kB
+MemAvailable:       8620 kB
+Buffers:              16 kB
+Cached:             6384 kB
+M35_BENCH_DONE
+
+Result link 10586 perl /tmp/click.pl >/dev/ttyS0 2>&1
+■ root@monolith / # perl /tmp/click.pl >/dev/ttyS0 2>&1
+
+■ root@monolith / # M13 HIT file:///b.html
+M33 BACK_SAVE y=0 bytes=694432
+M13 DOCUMENT file:///b.html bytes=21
+M14 CSS sheets=0 attempts=0
+M20 CSS rules=0 retained=0 reused=0 pruning=0
+M27 PROFILE html_and_sheets_us=150815
+M27 PROFILE cascade_us=398528 layout_us=186294
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 plan reuse=1 spans=0 local=0 global=0
+M13 OPEN 800x434
+M14 OPEN_US 779482
+M29 PAINT_BEGIN y=0 geometry=800x434
+M18 FIRST_PRESENT_US 1194515 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=154 setup_us=152461 raster_us=80601 pack_us=87769 cleanup_us=7326
+M14 SCROLL y=0 rows=434 us=936320
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=0 shift=0 us=217
+M28 PRESENT bands=5
+M18 FINAL_PRESENT_US 2383703
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	   10140 kB
+VmRSS:	    6412 kB
+MemTotal:          23188 kB
+MemFree:            1496 kB
+MemAvailable:       9144 kB
+Buffers:              16 kB
+Cached:             8980 kB
+M35_BENCH_DONE
+
+Result back 2614 ■ root@monolith / # M33 BACK_PRESENT y=0 bytes=694400
+M34 HISTORY_RESTORE bytes=98
+M14 CSS sheets=0 attempts=0
+M20 CSS rules=0 retained=0 reused=0 pruning=0
+M27 PROFILE html_and_sheets_us=15499
+M27 PROFILE cascade_us=402619 layout_us=3372
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 plan reuse=1 spans=0 local=0 global=0
+M13 OPEN 800x434
+M14 OPEN_US 466813
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=233 setup_us=117644 raster_us=137981 pack_us=92695 cleanup_us=7521
+M14 SCROLL y=0 rows=434 us=362187
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=506517
+M18 FIRST_PRESENT_US 1853997 rows=434
+M28 PRESENT bands=5
+M18 FINAL_PRESENT_US 2044548
+grep -E '^Vm(RSS|HWM)' /proc/$pid/status >/dev/ttyS0; head -5 /proc/meminfo >/dev/ttyS0; printf 'M35_BENCH_%s\n' DONE >/dev/ttyS0
+
+VmHWM:	   10140 kB
+VmRSS:	    5716 kB
+MemTotal:          23188 kB
+MemFree:            1900 kB
+MemAvailable:       9636 kB
+Buffers:              16 kB
+Cached:             8980 kB
+M35_BENCH_DONE
+
+dmesg | tail -12 >/dev/ttyS0
+■ root@monolith / # dmesg | tail -12 >/dev/ttyS0
+
+[   17.028806] ISO 9660 Extensions: RRIP_1991A
+[   17.056806] loop0: detected capacity change from 0 to 359056
+[   17.164806] overlayfs: failed to set xattr on upper
+[   17.164806] overlayfs: ...falling back to redirect_dir=nofollow.
+[   17.164806] overlayfs: ...falling back to uuid=null.
+[   24.868806] Console: switching to colour dummy device 80x25
+[   24.872806] s3fb 0000:00:0c.0: vgaarb: deactivate vga console
+[   25.068806]       Display is GTF capable
+[   25.072806] fbcon: S3 Trio64V2/DX (fb0) is primary device
+[   25.760806] Console: switching to colour frame buffer device 100x37
+[   25.816806] fb0: S3 Trio64V2/DX on 0000:00:0c.0, 4 MB RAM, 50 MHz MCLK
+[   29.048806] random: crng init done
+■ root@monolith / #

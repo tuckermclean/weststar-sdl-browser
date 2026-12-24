@@ -1,3 +1,5 @@
+**Working on the 486 browser?** Start with the [integration handoff](HANDOFF.md). The original SDL project follows below.
+
 # i486-musl experiment
 
 Isolated from upstream main. First milestone: build genuine Weststar gfx and pinned Lexbor as static i486-musl executables with no SDL/font libraries/JS. This is NOT the full document engine; no CSS cascade, browser layout or text rendering in these probes. PNG serialization is omitted from a disposable copy of gfx-surface.c, not upstream source.

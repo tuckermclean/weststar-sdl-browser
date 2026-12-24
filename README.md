@@ -1,3 +1,5 @@
+**Working on the 486 browser?** Start with the [integration handoff](experiments/i486/HANDOFF.md). The original SDL project follows below.
+
 # Weststar SDL Browser
 
 [![linux](https://github.com/nordstjernen-web/weststar-sdl-browser/actions/workflows/linux.yml/badge.svg)](https://github.com/nordstjernen-web/weststar-sdl-browser/actions/workflows/linux.yml)

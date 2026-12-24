@@ -1,0 +1,209 @@
+Machine {'ok': True, 'protocol': 1, 'version': '7.0', 'machine': 'hot433a', 'machine_name': '[UMC 8881] Shuttle HOT-433A', 'cpu_family': 'i486DX2', 'cpu': '66', 'cpu_hz': 66666666, 'mem_kb': 65536, 'video': 's3_trio64v2dx_pci', 'sound': 'none', 'hdd': [], 'floppy': [], 'cdrom': [{'drive': 0, 'file': '/benchmark/bounds42/weststar-bounds-486.iso'}], 'serial': [{'port': 1, 'device': 'automation', 'baud': 1200, 'data_bits': 5, 'parity': 0, 'stop_bits': 1, 'pos': 0, 'oldest': 0, 'last_ms': 0, 'pending': 0, 'dtr': 0, 'rts': 0, 'break': 0, 'cts': 1, 'dsr': 1, 'dcd': 1, 'ri': 0}, {'port': 2, 'device': 'none'}], 'hard_resets': 1, 'soft_resets': 0, 'last_reset_ms': 0, 'speed_percent': -1, 'ms': 0, 'frames': 0, 'held': True, 'paused': True, 'w': 0, 'h': 0}
+X11 ready {'ok': True, 'ms': 87963, 'frames': 5375, 'held': True, 'matched': True, 'at': 1168, 'next': 1185}
+Result previous acid2 0 elapsed_ms=1789
+■ root@monolith / # M27 PROFILE cascade_us=508594 layout_us=57030
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=2597 rows=434 passes=5 prep_us=391 setup_us=113803 raster_us=780746 pack_us=197926 cleanup_us=8375
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=1116206
+
+Result previous acid2 1 elapsed_ms=1744
+■ root@monolith / # M27 PROFILE cascade_us=504187 layout_us=59300
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=2597 rows=434 passes=5 prep_us=154 setup_us=113335 raster_us=749330 pack_us=198136 cleanup_us=9997
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=1091409
+
+Result previous acid2 2 elapsed_ms=1783
+■ root@monolith / # M27 PROFILE cascade_us=500613 layout_us=59083
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=2597 rows=434 passes=5 prep_us=153 setup_us=113786 raster_us=780411 pack_us=195829 cleanup_us=8634
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=1120049
+
+Result previous acid2 3 elapsed_ms=1742
+
+■ root@monolith / # M27 PROFILE cascade_us=504234 layout_us=59314
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=434 local=0
+M15 PROFILE scroll=2597 rows=434 passes=5 prep_us=154 setup_us=116322 raster_us=748908 pack_us=198108 cleanup_us=7613
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=1088043
+
+Result previous focus 0 elapsed_ms=1233
+436722
+M15 plan reuse=1 spans=0 local=0 global=0
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=153 setup_us=116012 raster_us=215801 pack_us=90831 cleanup_us=7843
+M14 SCROLL y=0 rows=434 us=434342
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=505842
+M28 SCROLL_PRESENT y=0 us=1196708
+
+Result previous focus 1 elapsed_ms=1222
+1196708
+M15 plan reuse=1 spans=0 local=0 global=0
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=153 setup_us=113257 raster_us=217393 pack_us=89681 cleanup_us=7613
+M14 SCROLL y=0 rows=434 us=434293
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=508002
+M28 SCROLL_PRESENT y=0 us=1196545
+
+Result previous focus 2 elapsed_ms=1212
+6545
+M15 plan reuse=1 spans=0 local=0 global=0
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=154 setup_us=112992 raster_us=201125 pack_us=94001 cleanup_us=7894
+M14 SCROLL y=0 rows=434 us=422378
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=502013
+M28 SCROLL_PRESENT y=0 us=1182365
+
+Result previous focus 3 elapsed_ms=1228
+182365
+M15 plan reuse=1 spans=0 local=0 global=0
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=153 setup_us=110698 raster_us=218060 pack_us=91076 cleanup_us=10010
+M14 SCROLL y=0 rows=434 us=433949
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=502909
+M28 SCROLL_PRESENT y=0 us=1197530
+
+Result previous focus 4 elapsed_ms=1228
+197530
+M15 plan reuse=1 spans=0 local=0 global=0
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=153 setup_us=110825 raster_us=217585 pack_us=91208 cleanup_us=10477
+M14 SCROLL y=0 rows=434 us=433955
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=502816
+M28 SCROLL_PRESENT y=0 us=1197444
+
+Result previous focus 5 elapsed_ms=1212
+1197444
+M15 plan reuse=1 spans=0 local=0 global=0
+M29 PAINT_BEGIN y=0 geometry=800x434
+M33 BAND_READY y=0 top=0 rows=64
+M15 PROFILE scroll=0 rows=434 passes=5 prep_us=154 setup_us=117800 raster_us=197756 pack_us=92884 cleanup_us=10520
+M14 SCROLL y=0 rows=434 us=422903
+M13 PAINT scroll=0
+M33 FRAME y=0 upload_rows=434 shift=0 us=502545
+M28 SCROLL_PRESENT y=0 us=1183673
+
+Result bounds acid2 0 elapsed_ms=1042
+■ root@monolith / # M27 PROFILE cascade_us=507296 layout_us=59142
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=128 local=0
+M42 BANDS top=128 bottom=256
+M15 PROFILE scroll=2597 rows=128 passes=1 prep_us=150 setup_us=33204 raster_us=245429 pack_us=56109 cleanup_us=2111
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=360908
+
+Result bounds acid2 1 elapsed_ms=1010
+■ root@monolith / # M27 PROFILE cascade_us=500406 layout_us=59353
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=128 local=0
+M42 BANDS top=128 bottom=256
+M15 PROFILE scroll=2597 rows=128 passes=1 prep_us=149 setup_us=35117 raster_us=235551 pack_us=58556 cleanup_us=2009
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=348904
+
+Result bounds acid2 2 elapsed_ms=1028
+■ root@monolith / # M27 PROFILE cascade_us=500503 layout_us=59369
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=128 local=0
+M42 BANDS top=128 bottom=256
+M15 PROFILE scroll=2597 rows=128 passes=1 prep_us=150 setup_us=32774 raster_us=243062 pack_us=58250 cleanup_us=2344
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=355799
+
+Result bounds acid2 3 elapsed_ms=1011
+
+■ root@monolith / # M27 PROFILE cascade_us=502908 layout_us=57038
+M22 CASCADE_LAYOUT passes=1 converged=1
+M15 GLOBAL unbounded/local spans tag=div y=2885
+M15 plan reuse=0 spans=0 local=0 global=0
+M41 RASTER width=800 height=128 local=0
+M42 BANDS top=128 bottom=256
+M15 PROFILE scroll=2597 rows=128 passes=1 prep_us=149 setup_us=32676 raster_us=237951 pack_us=58697 cleanup_us=2258
+M41 DAMAGE pixels=288 rows=24 rects=23
+M28 SCROLL_PRESENT y=2597 us=346991
+
+Result bounds focus 0 elapsed_ms=231
+2426865
+M15 plan reuse=1 spans=0 local=0 global=0
+M41 RASTER width=800 height=128 local=0
+M42 BANDS top=0 bottom=128
+M15 PROFILE scroll=0 rows=128 passes=2 prep_us=148 setup_us=37232 raster_us=88400 pack_us=63810 cleanup_us=2357
+M41 DAMAGE pixels=51 rows=17 rects=1
+M28 SCROLL_PRESENT y=0 us=196500
+
+Result bounds focus 1 elapsed_ms=373
+96500
+M15 plan reuse=1 spans=0 local=0 global=0
+M41 RASTER width=800 height=256 local=0
+M42 BANDS top=0 bottom=256
+M15 PROFILE scroll=0 rows=256 passes=3 prep_us=151 setup_us=69388 raster_us=139176 pack_us=122354 cleanup_us=4357
+M41 DAMAGE pixels=102 rows=34 rects=2
+M28 SCROLL_PRESENT y=0 us=342032
+
+Result bounds focus 2 elapsed_ms=367
+s=342032
+M15 plan reuse=1 spans=0 local=0 global=0
+M41 RASTER width=800 height=256 local=0
+M42 BANDS top=0 bottom=256
+M15 PROFILE scroll=0 rows=256 passes=3 prep_us=151 setup_us=67201 raster_us=133175 pack_us=117759 cleanup_us=9135
+M41 DAMAGE pixels=51 rows=17 rects=1
+M28 SCROLL_PRESENT y=0 us=334378
+
+Result bounds focus 3 elapsed_ms=232
+s=334378
+M15 plan reuse=1 spans=0 local=0 global=0
+M41 RASTER width=800 height=128 local=0
+M42 BANDS top=0 bottom=128
+M15 PROFILE scroll=0 rows=128 passes=2 prep_us=149 setup_us=36978 raster_us=88430 pack_us=63800 cleanup_us=2355
+M41 DAMAGE pixels=51 rows=17 rects=1
+M28 SCROLL_PRESENT y=0 us=196452
+
+Result bounds focus 4 elapsed_ms=372
+96452
+M15 plan reuse=1 spans=0 local=0 global=0
+M41 RASTER width=800 height=256 local=0
+M42 BANDS top=0 bottom=256
+M15 PROFILE scroll=0 rows=256 passes=3 prep_us=151 setup_us=68789 raster_us=139219 pack_us=122289 cleanup_us=4357
+M41 DAMAGE pixels=102 rows=34 rects=2
+M28 SCROLL_PRESENT y=0 us=341322
+
+Result bounds focus 5 elapsed_ms=363
+ y=0 us=341322
+M15 plan reuse=1 spans=0 local=0 global=0
+M41 RASTER width=800 height=256 local=0
+M42 BANDS top=0 bottom=256
+M15 PROFILE scroll=0 rows=256 passes=3 prep_us=151 setup_us=67040 raster_us=134372 pack_us=121334 cleanup_us=4618
+M41 DAMAGE pixels=51 rows=17 rects=1
+M28 SCROLL_PRESENT y=0 us=332804
+
+Comparison complete

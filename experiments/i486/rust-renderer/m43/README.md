@@ -21,9 +21,10 @@ kernel would need its own build, CD identity and test results.
 **32 MiB is the lowest verified configuration here.** Same DX2-66, S3
 Trio64V2/DX, 800×600 RGB565, 800×434 document viewport, no swap, stock
 Monolith kernel. Linux reported 23,188 KiB usable. Peak browser VmHWM
-across the samples was 10,104 KiB. Minimum sampled MemAvailable was 7,148 KiB.
+across the samples was 10,140 KiB. Minimum sampled MemAvailable was 7,148 KiB.
 These numbers describe one held-clock 86Box trial, with normal image loading
-and M15 profiling. Check the [serial trace](evidence/32/serial.log) and
+and M15 profiling. See the [three-run comparison](../../HANDOFF.md)
+for the independent checkout results. Check the [serial trace](evidence/32/serial.log) and
 [page events](evidence/32/pages.jsonl).
 
 | Check | Measured guest time | Evidence |
