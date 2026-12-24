@@ -1,0 +1,26 @@
+name: M44 BIOS 486 kernel
+on:
+  push:
+    branches: [experiment/i486-16m]
+    paths: ['.github/workflows/m44-kernel.yml', 'experiments/i486/rust-renderer/m44/kernel.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bc bison flex libelf-dev libssl-dev xz-utils
+          bash experiments/i486/rust-renderer/m44/kernel.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m44-linux
+          path: out/kernel/
+          if-no-files-found: error
