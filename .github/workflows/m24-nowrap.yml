@@ -4,6 +4,7 @@ on:
     branches: [experiment/rust-renderer-i486]
     paths:
       - '.github/workflows/m24-nowrap.yml'
+      - 'experiments/i486/rust-renderer/m23/reference.py'
       - 'experiments/i486/rust-renderer/m24/**'
   workflow_dispatch:
   workflow_call:

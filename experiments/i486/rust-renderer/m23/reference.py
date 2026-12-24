@@ -1,6 +1,8 @@
 """Independent Chrome reference with page JavaScript disabled BEFORE navigation.
 Not a target runtime dependency. Public sites only; no authenticated profile.
 """
+from contextlib import contextmanager
+import errno
 from pathlib import Path
 import sys,subprocess,tempfile,shutil,os,time,json,base64,urllib.request
 import websocket
@@ -10,7 +12,25 @@ browser=next((p for x in ('google-chrome','google-chrome-stable','chromium','chr
 if not browser:
  print('M21_REFERENCE unavailable: Chromium not installed');sys.exit(0)
 cases=[('github-home','https://github.com/'),('github-repository','https://github.com/tuckermclean/weststar-sdl-browser'),('google-news','https://news.google.com/')]
-with tempfile.TemporaryDirectory(prefix='m21-chrome-') as profile:
+
+@contextmanager
+def chrome_profile():
+ profile = tempfile.mkdtemp(prefix='m21-chrome-')
+ try:
+  yield profile
+ finally:
+  # A Chrome helper can finish a profile write after the browser exits.
+  for attempt in range(6):
+   try:
+    shutil.rmtree(profile)
+    break
+   except OSError as error:
+    if error.errno != errno.ENOTEMPTY or attempt == 5:
+     raise
+    time.sleep(0.1 * 2**attempt)
+
+
+with chrome_profile() as profile:
  p=subprocess.Popen([browser,'--headless=new','--hide-scrollbars','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--disable-extensions','--disable-background-networking','--remote-debugging-port=0','--remote-allow-origins=*','--user-data-dir='+profile,'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  ws=None
  try:
@@ -90,7 +110,18 @@ with tempfile.TemporaryDirectory(prefix='m21-chrome-') as profile:
    except Exception as e:print('M21_REFERENCE',json.dumps(dict(case=label,error=str(e))),flush=True)
  except Exception as e:print('M21_REFERENCE_SETUP',repr(e),flush=True)
  finally:
-  if ws:ws.close()
-  p.terminate()
-  try:p.wait(5)
-  except subprocess.TimeoutExpired:p.kill();p.wait()
+  try:
+   if ws:
+    try:
+     call('Browser.close')
+    except (OSError, websocket.WebSocketException):
+     # Chrome can close the socket before acknowledging shutdown.
+     pass
+    finally:
+     ws.close()
+  finally:
+   try:p.wait(timeout=5)
+   except subprocess.TimeoutExpired:
+    p.terminate()
+    try:p.wait(timeout=5)
+    except subprocess.TimeoutExpired:p.kill();p.wait()
