@@ -179,17 +179,31 @@ jobs:
           install -m 755 out/m35/stele-bitmap out/i486-cd/weststar
           (
             cd out/i486-cd
-            sha256sum weststar > SHA256SUMS
+            install -m 644 ../../stele/fixtures/acid2.html .
+            sha256sum weststar acid2.html > SHA256SUMS
             printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT
           )
-      - name: Smoke test the i486 CD executable
+      - name: Test the staged CD executable on an isolated loopback network
         if: inputs.visible_images
         run: |
-          set -o pipefail
-          xvfb-run -a -s '-screen 0 800x480x24 -noreset' python3 \
-            experiments/i486/rust-renderer/m41/test-damage.py \
-            out/i486-cd/weststar "$OUTPUT/results/reading-damage" \
-            | tee "$OUTPUT/results/reading-damage.log"
+          sudo unshare --net -- bash -ec '
+            ip link set lo up
+            exec runuser -u "$1" -- bash experiments/i486/rust-renderer/m43/regressions.sh \
+              out/i486-cd out/m24/corpus "$2/results/cd"
+          ' _ "$(id -un)" "$OUTPUT"
+      - name: Build the bootable CD twice and verify the extracted payload
+        if: inputs.visible_images
+        run: |
+          sudo apt-get install -y --no-install-recommends squashfs-tools xorriso
+          baseline=experiments/i486/rust-renderer/m43
+          inputs=out/m24/replay-input/target
+          bash "$baseline/fetch-inputs.sh" "$inputs"
+          for pass in 1 2; do
+            bash "$baseline/disc.sh" out/i486-cd "$inputs" "out/check-$pass.iso"
+          done
+          cmp out/check-1.iso out/check-2.iso
+          sha256sum out/check-1.iso | cut -d ' ' -f1 > out/i486-cd/ISO_SHA256
+          { xorriso -version; mksquashfs -version || test "$?" = 1; } > out/i486-cd/DISC_TOOLS
       - uses: actions/upload-artifact@v4
         if: inputs.visible_images
         with:

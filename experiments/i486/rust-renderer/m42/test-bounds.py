@@ -33,23 +33,23 @@ def frames(binary, url, output, name, actions, bounded):
 
 
 def compare(previous, candidate, url, output, name, actions, bounded=True):
-    old = frames(previous, url, output, f'{name}-previous', actions, None)
+    old = frames(previous, url, output, f'{name}-previous', actions, None) if previous else []
     new = frames(candidate, url, output, f'{name}-candidate', actions, bounded)
     for i, (a, b) in enumerate(zip(old, new)):
         assert ImageChops.difference(a, b).getbbox() is None, (name, i)
     assert ImageChops.difference(new[0], new[1]).getbbox() is not None, name
     assert ImageChops.difference(new[0], new[-1]).getbbox() is None, name
-    print(f'PASS: {name}, {len(new)} matching frames', flush=True)
+    print(f'PASS: {name}, {len(new)} frames, {len(old)} reference comparisons', flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('previous', 'candidate', 'acid', 'output'):
+    parser.add_argument('previous', nargs='?', type=Path, help='Optional reference executable')
+    for name in ('candidate', 'acid', 'output'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
-    previous, candidate, acid, output = (
-        getattr(args, name).resolve() for name in ('previous', 'candidate', 'acid', 'output')
-    )
+    previous = args.previous.resolve() if args.previous else None
+    candidate, acid, output = args.candidate.resolve(), args.acid.resolve(), args.output.resolve()
     output.mkdir(exist_ok=True, parents=True)
     compare(previous, candidate, acid.as_uri() + '#top', output, 'acid-nose',
             [('mousemove', 155, 219), ('mousemove', 640, 15)])

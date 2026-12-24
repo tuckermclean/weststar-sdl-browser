@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+export DISPLAY=${DISPLAY:-:0}
+if [ ! -S /tmp/.X11-unix/X0 ]; then
+    fb=/sys/class/graphics/fb0
+    echo V:800x600p-60 >"$fb/mode"
+    echo 16 >"$fb/bits_per_pixel"
+    echo 800,600 >"$fb/virtual_size"
+    mkdir -p /tmp/.X11-unix
+    chmod 1777 /tmp/.X11-unix
+    Xfbdev :0 -fb /dev/fb0 -ac -nolisten tcp -fp /usr/share/fonts/terminus,built-ins >/tmp/weststar-x.log 2>&1 &
+    until [ -S /tmp/.X11-unix/X0 ]; do
+        kill -0 "$!" || { cat /tmp/weststar-x.log >&2; exit 1; }
+        sleep 1
+    done
+fi
+exec /bounds42/weststar --x11 "${1:-file:///weststar/index.html}"

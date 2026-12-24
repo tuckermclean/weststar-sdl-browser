@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Build from an unmodified Monolith release. The only candidate is the tested artifact.
+set -euo pipefail
+export LC_ALL=C TZ=UTC
+unset SOURCE_DATE_EPOCH
+umask 022
+here=$(cd "$(dirname "$0")" && pwd)
+cd_dir=$(realpath "${1:?CD artifact directory}")
+inputs=$(realpath "${2:?directory containing monolith.iso and guest.ext2}")
+iso=$(realpath -m "${3:?output ISO}")
+[[ ! -e "$iso" ]]
+work=$(mktemp -d "$(dirname "$iso")/.disc.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+(cd "$cd_dir" && sha256sum --strict -c SHA256SUMS)
+(cd "$inputs" && sha256sum --strict -c "$here/inputs.sha256")
+root=$work/rootfs.squashfs
+stage=$work/stage
+mkdir -p "$stage"/{bounds42,weststar,reading35,conformance}
+# Extract just the static pages. Check the input image before using debugfs.
+(cd "$stage/weststar" && debugfs -R 'rdump /corpus .' "$inputs/guest.ext2")
+(cd "$stage/weststar" && sha256sum --strict -c "$here/replay.sha256" >/dev/null)
+find "$stage/weststar/corpus" -type d -exec chmod 755 {} +
+find "$stage/weststar/corpus" -type f -exec chmod 644 {} +
+install -m755 "$cd_dir/weststar" "$stage/bounds42/weststar"
+install -m644 "$cd_dir/acid2.html" "$stage/conformance/acid2.html"
+install -m755 "$here/start" "$stage/weststar/start"
+install -m644 "$here/index.html" "$stage/weststar/index.html"
+python3 "$here/../m35/fixtures.py" "$stage/reading35"
+xorriso -osirrox on -indev "$inputs/monolith.iso" \
+    -extract /rootfs.squashfs "$root" -extract /isolinux/isolinux.cfg "$work/isolinux.cfg"
+chmod u+w "$root" "$work/isolinux.cfg"
+sed -i '/^LABEL fb800$/,/^$/s/quiet vga=788$/quiet vga=788 console=ttyS0,115200n8 console=tty0/' "$work/isolinux.cfg"
+grep -q 'vga=788 console=ttyS0,115200n8 console=tty0' "$work/isolinux.cfg"
+mksquashfs "$stage" "$root" -processors 2 -no-progress -no-recovery -all-root \
+    -mkfs-time 1704067200 -all-time 1704067200
+touch -d @1704067200 "$root" "$work/isolinux.cfg"
+xorriso -indev "$inputs/monolith.iso" -outdev "$work/cd.iso" -boot_image any replay -boot_image any gpt_disk_guid=volume_date_uuid \
+    -volume_date uuid 2024010100000000 -volume_date all_file_dates 2024010100000000 \
+    -map "$root" /rootfs.squashfs -map "$work/isolinux.cfg" /isolinux/isolinux.cfg -commit -end
+xorriso -osirrox on -indev "$work/cd.iso" -extract /rootfs.squashfs "$work/check.squashfs"
+unsquashfs -cat "$work/check.squashfs" bounds42/weststar | cmp - "$cd_dir/weststar"
+unsquashfs -cat "$work/check.squashfs" weststar/corpus/wikipedia-486/index.html | cmp - "$stage/weststar/corpus/wikipedia-486/index.html"
+unsquashfs -cat "$work/check.squashfs" conformance/acid2.html | cmp - "$cd_dir/acid2.html"
+mv "$work/cd.iso" "$iso"
+(cd "$(dirname "$iso")" && sha256sum "$(basename "$iso")" | tee "$(basename "$iso").sha256")

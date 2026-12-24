@@ -17,6 +17,7 @@ on:
       - 'experiments/i486/rust-renderer/m40/**'
       - 'experiments/i486/rust-renderer/m41/**'
       - 'experiments/i486/rust-renderer/m42/**'
+      - 'experiments/i486/rust-renderer/m43/**'
   workflow_dispatch:
 permissions:
   contents: read
