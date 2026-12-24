@@ -50,15 +50,17 @@ if [ -S /tmp/.X11-unix/X0 ]; then
         echo 16 >/sys/block/sr0/queue/read_ahead_kb
         echo M44_CONSOLES
         /bin/stats >/dev/tty3
+        echo M44_STATS_READY
         TERM=linux LINES=7 COLUMNS=64 htop -U --no-function-bar -d 40 -s PERCENT_MEM </dev/tty2 >/dev/tty2 &
         left=$!
+        sleep 2
         /bin/mirror &
-        right=$!
+            right=$!
     else
-    st -g 64x7+0+480 -e /bin/sh -c 'export TERM=st-256color; exec htop -U --no-function-bar -d 40 -s PERCENT_MEM' &
+        st -g 64x7+0+480 -e /bin/sh -c 'export TERM=st-256color; exec htop -U --no-function-bar -d 40 -s PERCENT_MEM' &
     left=$!
-    st -g 35x7+516+480 -e /bin/sh -c 'export TERM=st-256color; exec /bin/stats' &
-    right=$!
+        st -g 35x7+516+480 -e /bin/sh -c 'export TERM=st-256color; exec /bin/stats' &
+        right=$!
     fi
     while kill -0 "$bp" && kill -0 "$xp"; do
         sleep 5

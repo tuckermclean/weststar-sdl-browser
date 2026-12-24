@@ -41,7 +41,7 @@ jobs:
           mv out/m12/target/guest.ext2 out/inputs/
           bash "$TEST/../m43/fetch-inputs.sh" out/inputs
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios xorriso squashfs-tools e2fsprogs python3-pil ncurses-bin
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios xorriso squashfs-tools e2fsprogs python3-pil ncurses-bin pcf2bdf
       - name: Assemble read-only CD and check boot addresses
         run: bash "$TEST/disc.sh"
       - run: bash "$TEST/monitor.sh"

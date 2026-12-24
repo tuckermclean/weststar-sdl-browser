@@ -17,19 +17,19 @@ static void fail(void) {
     call(1,1,0,0);
     __builtin_unreachable();
 }
-static byte font[512][32], cells[2][4+7*200];
+#include "font.h"
+static byte cells[2][4+7*200];
 static u16 line[800];
 static const u16 colors[]={
     0x0000,0x0016,0x0560,0x0576,0xb000,0xb016,0xb2a0,0xbdf7,
     0x632c,0x649f,0x57ea,0x57ff,0xfaaa,0xfabf,0xffea,0xffff
 };
 void _start(void) {
-    int tty=open("/dev/tty2",2), fb=open("/dev/fb0",1);
+    int fb=open("/dev/fb0",1);
     int vc[]={open("/dev/vcsa2",0),open("/dev/vcsa3",0)};
-    unsigned op[]={1,0,8,32,512,(unsigned)font};
+
     int pause[]={1,0};
-    if (tty<0 || fb<0 || call(54,tty,0x4b72,op)<0 || op[2]!=8 || op[3]!=16)
-        fail();
+    if (fb<0 || vc[0]<0 || vc[1]<0) fail();
     for (;;) {
         for (int i=0;i<2;i++) {
             if (call(19,vc[i],0,0)<0 ||
