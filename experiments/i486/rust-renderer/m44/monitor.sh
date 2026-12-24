@@ -5,13 +5,13 @@ here=$(realpath "$(dirname "$0")")
 cd out
 s=$PWD/stage
 for name in st htop; do
-    src=$(find mono -type f -name "$name" -print -quit)
+    src=mono/usr/bin/$name
+    readelf -h "$src" | grep ELF32
     file "$src"
     install -m755 "$src" "$s/bin/$name"
 done
 mkdir -p "$s/usr/share/terminfo"
-infocmp xterm-256color > xterm.src
-tic -o "$s/usr/share/terminfo" xterm.src
+install -Dm644 mono/usr/share/terminfo/s/st-256color "$s/usr/share/terminfo/s/st-256color"
 install -m644 "$here/htoprc" "$s/etc/htoprc"
 install -m755 "$here/stats" "$s/bin/stats"
 install -m755 "$here/monitor-init" "$s/sbin/init"

@@ -44,7 +44,7 @@ if [ -S /tmp/.X11-unix/X0 ]; then
     done
     cat /tmp/navigation
     echo M44_MONITORS
-    st -g 64x7+0+480 -e /bin/sh -c 'export TERM=xterm-256color; exec htop -U --no-function-bar -d 40 -s PERCENT_MEM' &
+    st -g 64x7+0+480 -e /bin/sh -c 'export TERM=st-256color; exec htop -U --no-function-bar -d 40 -s PERCENT_MEM' &
     left=$!
     st -g 35x7+516+480 -e /bin/stats &
     right=$!
