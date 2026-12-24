@@ -1,0 +1,72 @@
+#!/bin/sh
+# The ISO itself is root. No initrd, overlay, login daemon or network.
+export PATH=/bin:/sbin HOME=/tmp DISPLAY=:0
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o size=512k,mode=1777 tmpfs /tmp
+mkdir -p /tmp/.X11-unix /tmp/run /tmp/log
+if ( : >/dev/ttyS0 ) 2>/dev/null; then
+    exec </dev/ttyS0 >/dev/ttyS0 2>&1
+else
+    exec </dev/null >/dev/null 2>&1
+fi
+meminfo() {
+    while read -r field value unit; do
+        echo "$field $value $unit"
+        [ "$field" = MemAvailable: ] && break
+    done </proc/meminfo
+}
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+export TERMINFO=/usr/share/terminfo HTOPRC=/etc/htoprc USER=root LOGNAME=root SHELL=/bin/sh
+echo M44_INIT
+uname -a
+meminfo
+cat /proc/fb /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/bits_per_pixel
+echo M44_X
+Xfbdev :0 -fb /dev/fb0 -ac -nolisten tcp -fp /usr/share/fonts/terminus,built-ins </dev/tty1 &
+xp=$!
+while [ ! -S /tmp/.X11-unix/X0 ]; do
+    kill -0 "$xp" || break
+    sleep 1
+done
+if [ -S /tmp/.X11-unix/X0 ]; then
+    echo M44_BROWSER
+    M15_PROFILE=1 /bounds42/weststar --x11 file:///weststar/corpus/wikipedia-486/index.html >/tmp/navigation 2>&1 &
+    bp=$!
+    echo "M44_PIDS weststar=$bp Xfbdev=$xp"
+    tries=0
+    while kill -0 "$bp"; do
+        sleep 2
+        grep -q 'M28 IMAGE_DAMAGE rows=0' /tmp/navigation && break
+        tries=$((tries+1))
+        if [ "$tries" -gt 15 ] && grep -q 'M18 FINAL_PRESENT_US' /tmp/navigation; then break; fi
+    done
+    cat /tmp/navigation
+    echo M44_MONITORS
+    st -g 64x7+0+480 -e /bin/sh -c 'export TERM=xterm-256color; exec htop -U --no-function-bar -d 40 -s PERCENT_MEM' &
+    left=$!
+    st -g 35x7+516+480 -e /bin/stats &
+    right=$!
+    while kill -0 "$bp" && kill -0 "$xp"; do
+        sleep 5
+        echo M44_SAMPLE
+        meminfo
+        for p in "$bp" "$xp" "$left" "$right" $(for f in /proc/[0-9]*/comm; do
+            read -r comm < "$f"
+            if [ "$comm" = htop ]; then dir=${f%/comm}; echo "${dir#/proc/}"; fi
+        done); do
+            while read -r field value unit; do
+                case "$field" in
+                    Name:|VmHWM:|VmRSS:|RssAnon:|RssFile:) echo "$field $value $unit" ;;
+                    RssShmem:) break ;;
+                esac
+            done </proc/"$p"/status
+            read -r pid name state parent group session tty tpgid flags minor cm major rest </proc/"$p"/stat
+            echo "M44_FAULTS pid=$pid minor=$minor major=$major"
+        done
+        echo M44_END_SAMPLE
+    done
+fi
+echo M44_EXIT
+while true; do /bin/sh -i; sleep 1; done

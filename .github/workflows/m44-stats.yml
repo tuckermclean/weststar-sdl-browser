@@ -1,0 +1,66 @@
+name: M44 live htop and navigation timings
+on:
+  push:
+    branches: [experiment/i486-16m]
+    paths: ['.github/workflows/m44-stats.yml', 'experiments/i486/rust-renderer/m44/monitor*', 'experiments/i486/rust-renderer/m44/stats', 'experiments/i486/rust-renderer/m44/htoprc']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  disc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TEST: experiments/i486/rust-renderer/m44
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: m44-linux
+          run-id: '51673882908'
+          github-token: ${{ github.token }}
+          path: out/kernel
+      - uses: actions/download-artifact@v4
+        with:
+          name: weststar-i486-cd
+          run-id: '51665229895'
+          github-token: ${{ github.token }}
+          path: out/cd
+      - uses: actions/download-artifact@v4
+        with:
+          name: m12-i486-boot-inputs
+          run-id: '50819844134'
+          github-token: ${{ github.token }}
+          path: out/m12
+      - name: Prepare the baseline inputs
+        run: |
+          mkdir -p out/inputs
+          mv out/m12/target/guest.ext2 out/inputs/
+          bash "$TEST/../m43/fetch-inputs.sh" out/inputs
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios xorriso squashfs-tools e2fsprogs python3-pil ncurses-bin
+      - name: Assemble read-only CD and check boot addresses
+        run: bash "$TEST/disc.sh"
+      - run: bash "$TEST/monitor.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m44-stats
+          path: out/weststar-stats.iso
+      - name: Boot and capture live monitors
+        run: |
+          timeout 160 python3 "$TEST/monitor.py" 16 &
+          small=$!
+          timeout 160 python3 "$TEST/monitor.py" 32 &
+          large=$!
+          result=0
+          wait "$small" || result=1
+          wait "$large" || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m44-stats-evidence
+          path: out/evidence/
