@@ -20,7 +20,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: m44-linux
-          run-id: '51673353304'
+          run-id: '51673882908'
           github-token: ${{ github.token }}
           path: out/kernel
       - uses: actions/download-artifact@v4
@@ -55,6 +55,11 @@ jobs:
           for ram in 16 32; do
             timeout 210 python3 "$TEST/smoke.py" "$ram" || status=1
           done
+          if [ "$status" = 0 ]; then
+            for frame in wikipedia down1 down2 down3 down4 zoom; do
+              cmp "out/evidence/16/$frame.png" "out/evidence/32/$frame.png"
+            done
+          fi
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()

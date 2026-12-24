@@ -66,8 +66,11 @@ try:
     wait("M18 FINAL_PRESENT_US")
     screen("initial")
     wait("250x187")
-    time.sleep(6)
+    time.sleep(8)
     screen("wikipedia")
+    with Image.open("wikipedia.png") as view:
+        assert view.size == (800,600)
+        assert len(set(view.crop((525,325,770,445)).getdata())) > 100
     wait("VmHWM:")
     for i, key in enumerate(["pgdn"]*4+["ctrl-shift-equal"],1):
         pos = len(log())
@@ -75,7 +78,10 @@ try:
         wait("M28 SCROLL_PRESENT y="+(str(480*i)+" " if i<=4 else ""),pos,40)
         time.sleep(.4)
         screen("down"+str(i) if i<=4 else "zoom")
-    wait("M44_SAMPLE",len(log()),15)
+    wait("M44_END_SAMPLE",len(log()),25)
+    assert "MemAvailable:" in log() and "M44_FAULTS" in log()
+    assert "unrecognized option" not in log() and "Usage: " not in log()
+    assert "M28 SCROLL_PRESENT y=3681 " in log()
     assert "M13 DOCUMENT file:///weststar/corpus/wikipedia-486/index.html" in log()
     assert "M44_EXIT" not in log()
     print(f"PASS {ram} MiB")

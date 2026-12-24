@@ -56,7 +56,10 @@ PROMPT 0
 TIMEOUT 10
 LABEL weststar
   KERNEL /boot/linux
-  APPEND root=/dev/sr0 rootfstype=iso9660 ro rootwait vga=788 console=tty0 console=ttyS0,115200n8 panic=0 pata_legacy.all=1
+  APPEND root=/dev/sr0 rootfstype=iso9660 ro rootwait vga=788 video=s3fb:800x600-16@60 console=tty0 console=ttyS0,115200n8 panic=0 pata_legacy.all=1
+LABEL s3
+  KERNEL /boot/linux
+  APPEND root=/dev/sr0 rootfstype=iso9660 ro rootwait vga=normal video=s3fb:800x600-16@60 console=tty0 console=ttyS0,115200n8 panic=0 pata_legacy.all=1
 EOF
 du -sh "$s"/*
 find "$s" -exec touch -h -d @1704067200 {} +

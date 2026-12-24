@@ -5,13 +5,23 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t tmpfs -o size=512k,mode=1777 tmpfs /tmp
 mkdir -p /tmp/.X11-unix /tmp/run /tmp/log
-exec </dev/ttyS0 >/dev/ttyS0 2>&1
+if ( : >/dev/ttyS0 ) 2>/dev/null; then
+    exec </dev/ttyS0 >/dev/ttyS0 2>&1
+else
+    exec </dev/null >/dev/null 2>&1
+fi
+meminfo() {
+    while read -r field value unit; do
+        echo "$field $value $unit"
+        [ "$field" = MemAvailable: ] && break
+    done </proc/meminfo
+}
 echo M44_INIT
 uname -a
-head -5 /proc/meminfo
+meminfo
 cat /proc/fb /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/bits_per_pixel
 echo M44_X
-Xfbdev :0 -fb /dev/fb0 -ac -nolisten tcp -fp /usr/share/fonts/terminus,built-ins </dev/tty1 >/dev/ttyS0 2>&1 &
+Xfbdev :0 -fb /dev/fb0 -ac -nolisten tcp -fp /usr/share/fonts/terminus,built-ins </dev/tty1 &
 xp=$!
 while [ ! -S /tmp/.X11-unix/X0 ]; do
     kill -0 "$xp" || break
@@ -25,10 +35,18 @@ if [ -S /tmp/.X11-unix/X0 ]; then
     while kill -0 "$bp" && kill -0 "$xp"; do
         sleep 5
         echo M44_SAMPLE
-        head -3 /proc/meminfo
+        meminfo
         for p in "$bp" "$xp"; do
-            grep -E '^(Name|VmHWM|VmRSS|RssAnon|RssFile):' /proc/"$p"/status
+            while read -r field value unit; do
+                case "$field" in
+                    Name:|VmHWM:|VmRSS:|RssAnon:|RssFile:) echo "$field $value $unit" ;;
+                    RssShmem:) break ;;
+                esac
+            done </proc/"$p"/status
+            read -r pid name state parent group session tty tpgid flags minor cm major rest </proc/"$p"/stat
+            echo "M44_FAULTS pid=$pid minor=$minor major=$major"
         done
+        echo M44_END_SAMPLE
     done
 fi
 echo M44_EXIT
