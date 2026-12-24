@@ -63,10 +63,12 @@ try:
     call('qmp_capabilities')
     wait("M44_INIT")
     wait("M44_BROWSER")
+    call("human-monitor-command", **{"command-line":"mouse_move -330 -285"})
     wait("M44_MONITORS",seconds=95)
     wait("Name: htop",seconds=35)
-    time.sleep(8)
+    time.sleep(10)
     screen("wikipedia-htop")
+    assert "M44_VT_ERROR" not in log()
     assert "M18 FINAL_PRESENT_US" in log()
     assert "M44_EXIT" not in log() and "Killed process" not in log()
     with Image.open("wikipedia-htop.png") as im:

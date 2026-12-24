@@ -44,17 +44,29 @@ if [ -S /tmp/.X11-unix/X0 ]; then
     done
     cat /tmp/navigation
     echo M44_MONITORS
+    read -r label kib unit </proc/meminfo
+    if [ "$kib" -lt 16000 ]; then
+        echo 160 >/proc/sys/vm/min_free_kbytes
+        echo 16 >/sys/block/sr0/queue/read_ahead_kb
+        echo M44_CONSOLES
+        /bin/stats >/dev/tty3
+        TERM=linux LINES=7 COLUMNS=64 htop -U --no-function-bar -d 40 -s PERCENT_MEM </dev/tty2 >/dev/tty2 &
+        left=$!
+        /bin/mirror &
+        right=$!
+    else
     st -g 64x7+0+480 -e /bin/sh -c 'export TERM=st-256color; exec htop -U --no-function-bar -d 40 -s PERCENT_MEM' &
     left=$!
-    st -g 35x7+516+480 -e /bin/stats &
+    st -g 35x7+516+480 -e /bin/sh -c 'export TERM=st-256color; exec /bin/stats' &
     right=$!
+    fi
     while kill -0 "$bp" && kill -0 "$xp"; do
         sleep 5
         echo M44_SAMPLE
         meminfo
         for p in "$bp" "$xp" "$left" "$right" $(for f in /proc/[0-9]*/comm; do
             read -r comm < "$f"
-            if [ "$comm" = htop ]; then dir=${f%/comm}; echo "${dir#/proc/}"; fi
+            if [ "$comm" = htop ] && [ "$f" != "/proc/$left/comm" ]; then dir=${f%/comm}; echo "${dir#/proc/}"; fi
         done); do
             while read -r field value unit; do
                 case "$field" in

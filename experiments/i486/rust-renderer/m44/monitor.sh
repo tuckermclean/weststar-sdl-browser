@@ -12,6 +12,9 @@ for name in st htop; do
 done
 mkdir -p "$s/usr/share/terminfo"
 install -Dm644 mono/usr/share/terminfo/s/st-256color "$s/usr/share/terminfo/s/st-256color"
+gcc -m32 -march=i486 -Os -static -nostdlib -fno-pie -no-pie -fno-stack-protector -s -o "$s/bin/mirror" "$here/monitor-vt.c"
+infocmp linux > linux.ti
+tic -o "$s/usr/share/terminfo" linux.ti
 install -m644 "$here/htoprc" "$s/etc/htoprc"
 install -m755 "$here/stats" "$s/bin/stats"
 install -m755 "$here/monitor-init" "$s/sbin/init"
