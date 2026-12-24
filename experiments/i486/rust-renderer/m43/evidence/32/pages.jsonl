@@ -1,0 +1,141 @@
+{"schema": 1, "line": 28, "page": 0, "event": "M33.MEMORY", "values": {"available_kib": 13340, "budget": 989184, "rows": 0, "back": 0, "evicted": 0}}
+{"schema": 1, "line": 29, "page": 1, "event": "M13.DOCUMENT", "values": {"bytes": 221956}}
+{"schema": 1, "line": 30, "page": 1, "event": "M13.CSS", "values": {"bytes": 55352}}
+{"schema": 1, "line": 31, "page": 1, "event": "M19.CSS", "values": {"cumulative": 55352, "budget": 4194304}}
+{"schema": 1, "line": 32, "page": 1, "event": "M13.CSS", "values": {"bytes": 6125}}
+{"schema": 1, "line": 33, "page": 1, "event": "M19.CSS", "values": {"cumulative": 61477, "budget": 4194304}}
+{"schema": 1, "line": 34, "page": 1, "event": "M14.CSS", "values": {"sheets": 9, "attempts": 2}}
+{"schema": 1, "line": 35, "page": 1, "event": "M20.CSS", "values": {"rules": 524, "retained": 338, "reused": 0, "pruning": 1}}
+{"schema": 1, "line": 36, "page": 1, "event": "M27.PROFILE", "values": {"html_and_sheets_us": 4487070}}
+{"schema": 1, "line": 37, "page": 1, "event": "M27.PROFILE", "values": {"cascade_us": 5651648, "layout_us": 7312542}}
+{"schema": 1, "line": 38, "page": 1, "event": "M22.CASCADE_LAYOUT", "values": {"passes": 1, "converged": 1}}
+{"schema": 1, "line": 39, "page": 1, "event": "M15.PLAN", "values": {"reuse": 1, "spans": 2, "local": 6, "global": 0}}
+{"schema": 1, "line": 40, "page": 1, "event": "M15.SPAN", "values": {"top": 1417, "bottom": 1466}}
+{"schema": 1, "line": 41, "page": 1, "event": "M15.SPAN", "values": {"top": 32, "bottom": 119}}
+{"schema": 1, "line": 42, "page": 1, "event": "M13.OPEN", "values": {"width": 800, "height": 434}}
+{"schema": 1, "line": 43, "page": 1, "event": "M14.OPEN_US", "values": {"us": 17763181}}
+{"schema": 1, "line": 44, "page": 1, "event": "M29.PAINT_BEGIN", "values": {"y": 0, "width": 800, "height": 434}}
+{"schema": 1, "line": 45, "page": 1, "event": "M18.FIRST_PRESENT_US", "values": {"rows": 128, "us": 20726828}}
+{"schema": 1, "line": 46, "page": 1, "event": "M15.PROFILE", "values": {"scroll": 0, "rows": 434, "passes": 4, "prep_us": 157, "setup_us": 141570, "raster_us": 4516237, "pack_us": 91855, "cleanup_us": 9329}}
+{"schema": 1, "line": 47, "page": 1, "event": "M14.SCROLL", "values": {"y": 0, "rows": 434, "us": 5401909}}
+{"schema": 1, "line": 48, "page": 1, "event": "M13.PAINT", "values": {"scroll": 0}}
+{"schema": 1, "line": 49, "page": 1, "event": "M33.FRAME", "values": {"y": 0, "upload_rows": 0, "shift": 0, "us": 2078}}
+{"schema": 1, "line": 50, "page": 1, "event": "M28.PRESENT", "values": {"bands": 4}}
+{"schema": 1, "line": 51, "page": 1, "event": "M18.FINAL_PRESENT_US", "values": {"us": 24240106}}
+{"schema": 1, "line": 63, "page": 1, "event": "M29.PAINT_BEGIN", "values": {"y": 480, "width": 800, "height": 434}}
+{"schema": 1, "line": 64, "page": 1, "event": "M33.BAND_READY", "values": {"y": 480, "top": 0, "rows": 128}}
+{"schema": 1, "line": 65, "page": 1, "event": "M15.PROFILE", "values": {"scroll": 480, "rows": 434, "passes": 4, "prep_us": 321, "setup_us": 132844, "raster_us": 2765064, "pack_us": 89028, "cleanup_us": 7337}}
+{"schema": 1, "line": 66, "page": 1, "event": "M14.SCROLL", "values": {"y": 480, "rows": 434, "us": 3004059}}
+{"schema": 1, "line": 67, "page": 1, "event": "M13.PAINT", "values": {"scroll": 480}}
+{"schema": 1, "line": 68, "page": 1, "event": "M33.FRAME", "values": {"y": 480, "upload_rows": 434, "shift": 0, "us": 507655}}
+{"schema": 1, "line": 69, "page": 1, "event": "M28.SCROLL_PRESENT", "values": {"y": 480, "us": 3776682}}
+{"schema": 1, "line": 81, "page": 1, "event": "M29.PAINT_BEGIN", "values": {"y": 960, "width": 800, "height": 434}}
+{"schema": 1, "line": 82, "page": 1, "event": "M13.IMAGE", "values": {"bytes": 110000}}
+{"schema": 1, "line": 83, "page": 1, "event": "M33.BAND_READY", "values": {"y": 960, "top": 0, "rows": 128}}
+{"schema": 1, "line": 84, "page": 1, "event": "M15.PROFILE", "values": {"scroll": 960, "rows": 434, "passes": 4, "prep_us": 314, "setup_us": 113596, "raster_us": 3244649, "pack_us": 88897, "cleanup_us": 7383}}
+{"schema": 1, "line": 85, "page": 1, "event": "M14.SCROLL", "values": {"y": 960, "rows": 434, "us": 3459022}}
+{"schema": 1, "line": 86, "page": 1, "event": "M13.PAINT", "values": {"scroll": 960}}
+{"schema": 1, "line": 87, "page": 1, "event": "M33.FRAME", "values": {"y": 960, "upload_rows": 434, "shift": 0, "us": 502876}}
+{"schema": 1, "line": 88, "page": 1, "event": "M28.SCROLL_PRESENT", "values": {"y": 960, "us": 4231433}}
+{"schema": 1, "line": 100, "page": 1, "event": "M29.PAINT_BEGIN", "values": {"y": 1440, "width": 800, "height": 434}}
+{"schema": 1, "line": 101, "page": 1, "event": "M13.IMAGE", "values": {"bytes": 187000}}
+{"schema": 1, "line": 102, "page": 1, "event": "M33.BAND_READY", "values": {"y": 1440, "top": 0, "rows": 128}}
+{"schema": 1, "line": 103, "page": 1, "event": "M15.PROFILE", "values": {"scroll": 1440, "rows": 434, "passes": 4, "prep_us": 222, "setup_us": 153145, "raster_us": 2057247, "pack_us": 86709, "cleanup_us": 9902}}
+{"schema": 1, "line": 104, "page": 1, "event": "M14.SCROLL", "values": {"y": 1440, "rows": 434, "us": 2311364}}
+{"schema": 1, "line": 105, "page": 1, "event": "M13.PAINT", "values": {"scroll": 1440}}
+{"schema": 1, "line": 106, "page": 1, "event": "M33.FRAME", "values": {"y": 1440, "upload_rows": 434, "shift": 0, "us": 503449}}
+{"schema": 1, "line": 107, "page": 1, "event": "M28.SCROLL_PRESENT", "values": {"y": 1440, "us": 3081968}}
+{"schema": 1, "line": 112, "page": 1, "event": "M21.SVG", "values": {"bytes": 260, "width": 5, "height": 13}}
+{"schema": 1, "line": 120, "page": 1, "event": "M41.RASTER", "values": {"width": 800, "height": 434, "local": 0}}
+{"schema": 1, "line": 121, "page": 1, "event": "M29.PAINT_BEGIN", "values": {"y": 1920, "width": 800, "height": 434}}
+{"schema": 1, "line": 122, "page": 1, "event": "M33.BAND_READY", "values": {"y": 1920, "top": 0, "rows": 128}}
+{"schema": 1, "line": 123, "page": 1, "event": "M15.PROFILE", "values": {"scroll": 1920, "rows": 434, "passes": 4, "prep_us": 374, "setup_us": 117250, "raster_us": 1918568, "pack_us": 88949, "cleanup_us": 9389}}
+{"schema": 1, "line": 124, "page": 1, "event": "M14.SCROLL", "values": {"y": 1920, "rows": 434, "us": 2139818}}
+{"schema": 1, "line": 125, "page": 1, "event": "M13.PAINT", "values": {"scroll": 1920}}
+{"schema": 1, "line": 126, "page": 1, "event": "M33.FRAME", "values": {"y": 1920, "upload_rows": 434, "shift": 0, "us": 511281}}
+{"schema": 1, "line": 127, "page": 1, "event": "M28.SCROLL_PRESENT", "values": {"y": 1920, "us": 2913766}}
+{"schema": 1, "line": 128, "page": 1, "event": "M21.SVG", "values": {"bytes": 10000, "width": 50, "height": 50}}
+{"schema": 1, "line": 140, "page": 1, "event": "M21.SVG", "values": {"bytes": 2500, "width": 25, "height": 25}}
+{"schema": 1, "line": 141, "page": 1, "event": "M15.PLAN", "values": {"reuse": 1, "spans": 2, "local": 6, "global": 0}}
+{"schema": 1, "line": 142, "page": 1, "event": "M15.SPAN", "values": {"top": 1418, "bottom": 1467}}
+{"schema": 1, "line": 143, "page": 1, "event": "M15.SPAN", "values": {"top": 32, "bottom": 119}}
+{"schema": 1, "line": 144, "page": 1, "event": "M29.PAINT_BEGIN", "values": {"y": 1920, "width": 800, "height": 434}}
+{"schema": 1, "line": 145, "page": 1, "event": "M14.SCROLL", "values": {"y": 1920, "rows": 434, "us": 1693}}
+{"schema": 1, "line": 146, "page": 1, "event": "M29.PAINT_INTERRUPTED", "values": {"y": 1920}}
+{"schema": 1, "line": 148, "page": 1, "event": "M34.ASSET_REUSE", "values": {"kind": 1, "bytes": 55352}}
+{"schema": 1, "line": 149, "page": 1, "event": "M13.CSS", "values": {"bytes": 55352}}
+{"schema": 1, "line": 150, "page": 1, "event": "M19.CSS", "values": {"cumulative": 55352, "budget": 4194304}}
+{"schema": 1, "line": 151, "page": 1, "event": "M34.ASSET_REUSE", "values": {"kind": 1, "bytes": 6125}}
+{"schema": 1, "line": 152, "page": 1, "event": "M13.CSS", "values": {"bytes": 6125}}
+{"schema": 1, "line": 153, "page": 1, "event": "M19.CSS", "values": {"cumulative": 61477, "budget": 4194304}}
+{"schema": 1, "line": 154, "page": 1, "event": "M14.CSS", "values": {"sheets": 9, "attempts": 2}}
+{"schema": 1, "line": 155, "page": 1, "event": "M20.CSS", "values": {"rules": 531, "retained": 344, "reused": 0, "pruning": 1}}
+{"schema": 1, "line": 156, "page": 1, "event": "M27.PROFILE", "values": {"cascade_us": 5680118, "layout_us": 6558815}}
+{"schema": 1, "line": 157, "page": 1, "event": "M22.CASCADE_LAYOUT", "values": {"passes": 1, "converged": 1}}
+{"schema": 1, "line": 158, "page": 1, "event": "M15.PLAN", "values": {"reuse": 1, "spans": 2, "local": 6, "global": 0}}
+{"schema": 1, "line": 159, "page": 1, "event": "M15.SPAN", "values": {"top": 2327, "bottom": 2380}}
+{"schema": 1, "line": 160, "page": 1, "event": "M15.SPAN", "values": {"top": 44, "bottom": 144}}
+{"schema": 1, "line": 161, "page": 1, "event": "M13.OPEN", "values": {"width": 800, "height": 434}}
+{"schema": 1, "line": 162, "page": 1, "event": "M14.OPEN_US", "values": {"us": 14649633}}
+{"schema": 1, "line": 163, "page": 1, "event": "M29.PAINT_BEGIN", "values": {"y": 3681, "width": 800, "height": 434}}
+{"schema": 1, "line": 164, "page": 1, "event": "M33.BAND_READY", "values": {"y": 3681, "top": 0, "rows": 128}}
+{"schema": 1, "line": 165, "page": 1, "event": "M15.PROFILE", "values": {"scroll": 3681, "rows": 434, "passes": 4, "prep_us": 155, "setup_us": 118942, "raster_us": 1675267, "pack_us": 86819, "cleanup_us": 7633}}
+{"schema": 1, "line": 166, "page": 1, "event": "M14.SCROLL", "values": {"y": 3681, "rows": 434, "us": 1893471}}
+{"schema": 1, "line": 167, "page": 1, "event": "M13.PAINT", "values": {"scroll": 3681}}
+{"schema": 1, "line": 168, "page": 1, "event": "M33.FRAME", "values": {"y": 3681, "upload_rows": 434, "shift": 0, "us": 503872}}
+{"schema": 1, "line": 169, "page": 1, "event": "M28.SCROLL_PRESENT", "values": {"y": 3681, "us": 17382666}}
+{"schema": 1, "line": 210, "page": 1, "event": "M33.BACK_SAVE", "values": {"y": 3681, "bytes": 694432}}
+{"schema": 1, "line": 211, "page": 2, "event": "M13.DOCUMENT", "values": {"bytes": 98}}
+{"schema": 1, "line": 212, "page": 2, "event": "M14.CSS", "values": {"sheets": 0, "attempts": 0}}
+{"schema": 1, "line": 213, "page": 2, "event": "M20.CSS", "values": {"rules": 0, "retained": 0, "reused": 0, "pruning": 0}}
+{"schema": 1, "line": 214, "page": 2, "event": "M27.PROFILE", "values": {"html_and_sheets_us": 15899}}
+{"schema": 1, "line": 215, "page": 2, "event": "M27.PROFILE", "values": {"cascade_us": 411359, "layout_us": 3303}}
+{"schema": 1, "line": 216, "page": 2, "event": "M22.CASCADE_LAYOUT", "values": {"passes": 1, "converged": 1}}
+{"schema": 1, "line": 217, "page": 2, "event": "M15.PLAN", "values": {"reuse": 1, "spans": 0, "local": 0, "global": 0}}
+{"schema": 1, "line": 218, "page": 2, "event": "M13.OPEN", "values": {"width": 800, "height": 434}}
+{"schema": 1, "line": 219, "page": 2, "event": "M14.OPEN_US", "values": {"us": 535602}}
+{"schema": 1, "line": 220, "page": 2, "event": "M29.PAINT_BEGIN", "values": {"y": 0, "width": 800, "height": 434}}
+{"schema": 1, "line": 221, "page": 2, "event": "M18.FIRST_PRESENT_US", "values": {"rows": 64, "us": 1528901}}
+{"schema": 1, "line": 222, "page": 2, "event": "M15.PROFILE", "values": {"scroll": 0, "rows": 434, "passes": 5, "prep_us": 153, "setup_us": 155370, "raster_us": 136196, "pack_us": 85769, "cleanup_us": 7936}}
+{"schema": 1, "line": 223, "page": 2, "event": "M14.SCROLL", "values": {"y": 0, "rows": 434, "us": 1000081}}
+{"schema": 1, "line": 224, "page": 2, "event": "M13.PAINT", "values": {"scroll": 0}}
+{"schema": 1, "line": 225, "page": 2, "event": "M33.FRAME", "values": {"y": 0, "upload_rows": 0, "shift": 0, "us": 916}}
+{"schema": 1, "line": 226, "page": 2, "event": "M28.PRESENT", "values": {"bands": 5}}
+{"schema": 1, "line": 227, "page": 2, "event": "M18.FINAL_PRESENT_US", "values": {"us": 2844395}}
+{"schema": 1, "line": 243, "page": 2, "event": "M33.BACK_SAVE", "values": {"y": 0, "bytes": 694432}}
+{"schema": 1, "line": 244, "page": 3, "event": "M13.DOCUMENT", "values": {"bytes": 21}}
+{"schema": 1, "line": 245, "page": 3, "event": "M14.CSS", "values": {"sheets": 0, "attempts": 0}}
+{"schema": 1, "line": 246, "page": 3, "event": "M20.CSS", "values": {"rules": 0, "retained": 0, "reused": 0, "pruning": 0}}
+{"schema": 1, "line": 247, "page": 3, "event": "M27.PROFILE", "values": {"html_and_sheets_us": 150815}}
+{"schema": 1, "line": 248, "page": 3, "event": "M27.PROFILE", "values": {"cascade_us": 398528, "layout_us": 186294}}
+{"schema": 1, "line": 249, "page": 3, "event": "M22.CASCADE_LAYOUT", "values": {"passes": 1, "converged": 1}}
+{"schema": 1, "line": 250, "page": 3, "event": "M15.PLAN", "values": {"reuse": 1, "spans": 0, "local": 0, "global": 0}}
+{"schema": 1, "line": 251, "page": 3, "event": "M13.OPEN", "values": {"width": 800, "height": 434}}
+{"schema": 1, "line": 252, "page": 3, "event": "M14.OPEN_US", "values": {"us": 779482}}
+{"schema": 1, "line": 253, "page": 3, "event": "M29.PAINT_BEGIN", "values": {"y": 0, "width": 800, "height": 434}}
+{"schema": 1, "line": 254, "page": 3, "event": "M18.FIRST_PRESENT_US", "values": {"rows": 64, "us": 1194515}}
+{"schema": 1, "line": 255, "page": 3, "event": "M15.PROFILE", "values": {"scroll": 0, "rows": 434, "passes": 5, "prep_us": 154, "setup_us": 152461, "raster_us": 80601, "pack_us": 87769, "cleanup_us": 7326}}
+{"schema": 1, "line": 256, "page": 3, "event": "M14.SCROLL", "values": {"y": 0, "rows": 434, "us": 936320}}
+{"schema": 1, "line": 257, "page": 3, "event": "M13.PAINT", "values": {"scroll": 0}}
+{"schema": 1, "line": 258, "page": 3, "event": "M33.FRAME", "values": {"y": 0, "upload_rows": 0, "shift": 0, "us": 217}}
+{"schema": 1, "line": 259, "page": 3, "event": "M28.PRESENT", "values": {"bands": 5}}
+{"schema": 1, "line": 260, "page": 3, "event": "M18.FINAL_PRESENT_US", "values": {"us": 2383703}}
+{"schema": 1, "line": 272, "page": 4, "event": "M33.BACK_PRESENT", "values": {"y": 0, "bytes": 694400}}
+{"schema": 1, "line": 273, "page": 4, "event": "M34.HISTORY_RESTORE", "values": {"bytes": 98}}
+{"schema": 1, "line": 274, "page": 4, "event": "M14.CSS", "values": {"sheets": 0, "attempts": 0}}
+{"schema": 1, "line": 275, "page": 4, "event": "M20.CSS", "values": {"rules": 0, "retained": 0, "reused": 0, "pruning": 0}}
+{"schema": 1, "line": 276, "page": 4, "event": "M27.PROFILE", "values": {"html_and_sheets_us": 15499}}
+{"schema": 1, "line": 277, "page": 4, "event": "M27.PROFILE", "values": {"cascade_us": 402619, "layout_us": 3372}}
+{"schema": 1, "line": 278, "page": 4, "event": "M22.CASCADE_LAYOUT", "values": {"passes": 1, "converged": 1}}
+{"schema": 1, "line": 279, "page": 4, "event": "M15.PLAN", "values": {"reuse": 1, "spans": 0, "local": 0, "global": 0}}
+{"schema": 1, "line": 280, "page": 4, "event": "M13.OPEN", "values": {"width": 800, "height": 434}}
+{"schema": 1, "line": 281, "page": 4, "event": "M14.OPEN_US", "values": {"us": 466813}}
+{"schema": 1, "line": 282, "page": 4, "event": "M29.PAINT_BEGIN", "values": {"y": 0, "width": 800, "height": 434}}
+{"schema": 1, "line": 283, "page": 4, "event": "M33.BAND_READY", "values": {"y": 0, "top": 0, "rows": 64}}
+{"schema": 1, "line": 284, "page": 4, "event": "M15.PROFILE", "values": {"scroll": 0, "rows": 434, "passes": 5, "prep_us": 233, "setup_us": 117644, "raster_us": 137981, "pack_us": 92695, "cleanup_us": 7521}}
+{"schema": 1, "line": 285, "page": 4, "event": "M14.SCROLL", "values": {"y": 0, "rows": 434, "us": 362187}}
+{"schema": 1, "line": 286, "page": 4, "event": "M13.PAINT", "values": {"scroll": 0}}
+{"schema": 1, "line": 287, "page": 4, "event": "M33.FRAME", "values": {"y": 0, "upload_rows": 434, "shift": 0, "us": 506517}}
+{"schema": 1, "line": 288, "page": 4, "event": "M18.FIRST_PRESENT_US", "values": {"rows": 434, "us": 1853997}}
+{"schema": 1, "line": 289, "page": 4, "event": "M28.PRESENT", "values": {"bands": 5}}
+{"schema": 1, "line": 290, "page": 4, "event": "M18.FINAL_PRESENT_US", "values": {"us": 2044548}}

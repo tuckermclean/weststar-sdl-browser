@@ -25,7 +25,7 @@ def boot(e, evidence):
 
 
 # Use the guest X server's XTEST protocol, including when no mouse is attached.
-# The launch sheet covers the test coordinate with an ordinary file link.
+# The local test page covers the test coordinate with an ordinary file link.
 CLICK = r"""
 socket(S,1,1,0) or die $!;
 connect(S,pack('v',1)."/tmp/.X11-unix/X0\0") or die $!;

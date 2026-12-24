@@ -31,8 +31,8 @@ METRICS = {
     '18': {'FIRST_PRESENT_US', 'PREVIEW_PRESENT_US', 'FINAL_PRESENT_US'},
     '19': {'CSS', 'ANCHOR'}, '20': {'CSS'}, '21': {'SVG'}, '22': {'CASCADE_LAYOUT', 'CQ'},
     '27': {'PROFILE'}, '28': {'PRESENT', 'SCROLL_PRESENT', 'IMAGE_DAMAGE'},
-    '30': {'IMAGE_LAYOUT'},
     '29': {'PAINT_BEGIN', 'PAINT_INTERRUPTED', 'SCROLL_INTERRUPTED', 'IMAGE_INTERRUPTED'},
+    '30': {'IMAGE_REFLOW', 'IMAGE_RELAYOUT'},
     '31': {'SCROLL_CACHE'}, '33': {'MEMORY', 'FRAME', 'BAND_READY', 'BACK_SAVE', 'BACK_PRESENT'},
     '34': {'HISTORY_RESTORE', 'ASSET_REUSE'}, '35': {'SVG'},
     '41': {'RASTER', 'DAMAGE'}, '42': {'BANDS'},
@@ -43,7 +43,15 @@ def events(lines):
     page = 0
     preview = False
     for number, line in enumerate(lines, 1):
-        match = LINE.match(line.strip().replace('M15 plan ', 'M15 PLAN ').replace('M15 span ', 'M15 SPAN '))
+        # Guest serial output may prefix a renderer line with a shell prompt.
+        # A URL or ordinary log message containing a marker must not start a page.
+        prefix, prompt, tail = line.partition('root@monolith / # ')
+        if prompt and ('\x1b' in prefix or prefix.strip().endswith('■')):
+            line = tail
+        line = line.strip()
+        if line.startswith(('M15 plan ', 'M15 span ')):
+            line = line[:4] + line[4:8].upper() + line[8:]
+        match = LINE.match(line)
         if not match:
             continue
         family, name, data = match.groups()

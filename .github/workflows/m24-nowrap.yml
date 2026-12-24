@@ -194,7 +194,6 @@ jobs:
       - name: Build the bootable CD twice and verify the extracted payload
         if: inputs.visible_images
         run: |
-          sudo apt-get install -y --no-install-recommends squashfs-tools xorriso
           baseline=experiments/i486/rust-renderer/m43
           inputs=out/m24/replay-input/target
           bash "$baseline/fetch-inputs.sh" "$inputs"
@@ -203,7 +202,9 @@ jobs:
           done
           cmp out/check-1.iso out/check-2.iso
           sha256sum out/check-1.iso | cut -d ' ' -f1 > out/i486-cd/ISO_SHA256
-          { xorriso -version; mksquashfs -version || test "$?" = 1; } > out/i486-cd/DISC_TOOLS
+          cp "$baseline/disc-packages" out/i486-cd/DISC_TOOLS
+          cp "$baseline/inputs.sha256" out/i486-cd/DISC_INPUTS
+          cp "$OUTPUT/results/cd/detail.jsonl" out/i486-cd/PROFILE_SAMPLE.jsonl
       - uses: actions/upload-artifact@v4
         if: inputs.visible_images
         with:
